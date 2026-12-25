@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ supplier.name }} — StockSphere{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ supplier.name }}</h1>
+    <p>Supplier profile and linked inventory products</p>
+  </div>
+  <div class="btn-group">
+    <a class="btn btn-secondary" href="{{ url_for('suppliers.edit_supplier', supplier_id=supplier.id) }}">Edit Supplier</a>
+    <a class="btn" href="{{ url_for('suppliers.list_suppliers') }}">← Back to Suppliers</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="form-grid">
+    <div><span class="text-xs text-muted">Contact Person</span><div style="font-weight:600; margin-bottom:0.75rem;">{{ supplier.contact_person or '—' }}</div></div>
+    <div><span class="text-xs text-muted">Phone</span><div class="tabular" style="font-weight:600; margin-bottom:0.75rem;">{{ supplier.phone or '—' }}</div></div>
+    <div><span class="text-xs text-muted">Email</span><div style="font-weight:600; margin-bottom:0.75rem;">{{ supplier.email or '—' }}</div></div>
+    <div><span class="text-xs text-muted">Address</span><div style="font-weight:600; margin-bottom:0.75rem;">{{ supplier.address or '—' }}</div></div>
+    <div class="full"><span class="text-xs text-muted">Notes</span><div>{{ supplier.notes or '—' }}</div></div>
+  </div>
+</div>
+
+<div class="card" style="padding:0; overflow:hidden;">
+  <div style="padding:1.15rem 1.35rem; border-bottom:1px solid var(--border);">
+    <h3 class="card-title">Supplied Products ({{ products|length }})</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Code</th><th>Product</th><th>Current Stock</th></tr></thead>
+      <tbody>
+        {% for p in products %}
+        <tr>
+          <td class="mono text-xs">{{ p.product_code }}</td>
+          <td><a href="{{ url_for('products.product_detail', product_id=p.id) }}"><strong>{{ p.name }}</strong></a></td>
+          <td><span class="badge badge-ok">{{ p.stock_quantity }} {{ p.unit }}</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3"><div class="empty-state"><p>No products linked to this supplier yet.</p></div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

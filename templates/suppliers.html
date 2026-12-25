@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Suppliers — StockSphere{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Suppliers</h1>
+    <p>Manage vendors and distributors linked to your inventory</p>
+  </div>
+  <a class="btn" href="{{ url_for('suppliers.add_supplier') }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+    Add Supplier
+  </a>
+</div>
+
+<div class="card">
+  <form method="GET" class="row-flex">
+    <input type="text" name="q" value="{{ search }}" placeholder="Search by name, contact person, or phone..." style="flex:1; margin-bottom:0;" />
+    <button class="btn" type="submit">Search</button>
+  </form>
+</div>
+
+<div class="card" style="padding:0; overflow:hidden;">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Contact Person</th><th>Phone</th><th>Email</th><th style="text-align:right;">Actions</th></tr></thead>
+      <tbody>
+        {% for s in suppliers %}
+        <tr>
+          <td><a href="{{ url_for('suppliers.supplier_detail', supplier_id=s.id) }}"><strong>{{ s.name }}</strong></a></td>
+          <td>{{ s.contact_person or '—' }}</td>
+          <td class="tabular">{{ s.phone or '—' }}</td>
+          <td>{{ s.email or '—' }}</td>
+          <td style="text-align:right; white-space:nowrap;">
+            <a class="btn btn-sm btn-secondary" href="{{ url_for('suppliers.edit_supplier', supplier_id=s.id) }}">Edit</a>
+            <form method="POST" action="{{ url_for('suppliers.delete_supplier', supplier_id=s.id) }}" style="display:inline;" onsubmit="return confirm('Delete supplier {{ s.name }}?');">
+              <button class="btn btn-sm btn-danger" type="submit">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5"><div class="empty-state"><p>No suppliers found. Add your first supplier above.</p></div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

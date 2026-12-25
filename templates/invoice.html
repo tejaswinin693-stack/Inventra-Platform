@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Invoice {{ sale.bill_number }} — {{ sale.shop_name }}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; margin: 0; padding: 2rem 1rem; background: #f4f7fb; color: #0f172a; }
+    .invoice { max-width: 760px; margin: 0 auto; background: #fff; padding: 2.25rem; border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.14); }
+    .inv-accent { height: 5px; background: linear-gradient(90deg, #0d9488, #06b6d4); border-radius: 999px; margin-bottom: 1.5rem; }
+    .inv-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1.25rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 1.25rem; margin-bottom: 1.25rem; }
+    .shop-name { font-size: 1.5rem; font-weight: 800; margin: 0 0 0.2rem; letter-spacing: -0.02em; }
+    .inv-title { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #0d9488; margin-bottom: 0.3rem; }
+    .meta { font-size: 0.88rem; color: #475569; margin: 0.18rem 0; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .cust-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1.25rem; font-size: 0.9rem; color: #334155; }
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0 1.25rem; }
+    th { background: #f8fafc; color: #475569; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.7rem 0.65rem; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    td { padding: 0.75rem 0.65rem; border-bottom: 1px solid #f1f5f9; font-size: 0.92rem; }
+    th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .totals { max-width: 290px; margin-left: auto; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 0.85rem 1.1rem; }
+    .totals-row { display: flex; justify-content: space-between; padding: 0.28rem 0; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+    .totals-grand { border-top: 2px solid #0f172a; margin-top: 0.4rem; padding-top: 0.55rem; font-size: 1.18rem; font-weight: 800; color: #0f172a; }
+    .footer-note { text-align: center; font-size: 0.85rem; color: #64748b; margin-top: 1.75rem; border-top: 1px dashed #cbd5e1; padding-top: 0.85rem; }
+    .actions { max-width: 760px; margin: 1.25rem auto 0; display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; }
+    .btn { display: inline-flex; align-items: center; padding: 0.6rem 1.1rem; border-radius: 10px; background: linear-gradient(135deg, #0d9488, #0891b2); color: #fff; text-decoration: none; border: none; cursor: pointer; font-size: 0.92rem; font-weight: 600; }
+    .btn-secondary { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .invoice { border: none; border-radius: 0; box-shadow: none; padding: 0; max-width: 100%; }
+      .actions { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="invoice">
+    <div class="inv-accent"></div>
+    <div class="inv-header">
+      <div style="display:flex; align-items:flex-start; gap:0.9rem;">
+        {% if sale.shop_logo %}
+          <img src="{{ url_for('static', filename=sale.shop_logo) }}" alt="{{ sale.shop_name }} logo" style="max-height:68px; max-width:110px; border-radius:8px; object-fit:contain; border:1px solid #e2e8f0; padding:3px;" />
+        {% endif %}
+        <div>
+          <h1 class="shop-name">{{ sale.shop_name }}</h1>
+          {% if sale.shop_phone %}<div class="meta">Phone: {{ sale.shop_phone }}</div>{% endif %}
+          {% if sale.shop_address %}<div class="meta">{{ sale.shop_address }}</div>{% endif %}
+          {% if sale.shop_gst %}<div class="meta"><strong>GST:</strong> <span class="mono">{{ sale.shop_gst }}</span></div>{% endif %}
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <div class="inv-title">Tax / Customer Invoice</div>
+        <div class="meta"><strong>Invoice #:</strong> <span class="mono">{{ sale.bill_number }}</span></div>
+        <div class="meta"><strong>Date:</strong> {{ sale.created_at }}</div>
+        <div class="meta"><strong>Payment:</strong> {{ sale.payment_method }}</div>
+      </div>
+    </div>
+
+    <div class="cust-box">
+      <strong>Customer:</strong> {{ sale.customer_name }}
+      {% if sale.cashier_name %} &nbsp;&bull;&nbsp; <strong>Cashier:</strong> {{ sale.cashier_name }}{% endif %}
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Product</th>
+          <th class="num">Qty</th>
+          <th class="num">Unit Price</th>
+          <th class="num">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td><strong>{{ item.product_name }}</strong> <small style="color:#64748b;" class="mono">({{ item.product_code }})</small></td>
+          <td class="num">{{ item.quantity }} {{ item.unit }}</td>
+          <td class="num">₹{{ "%.2f"|format(item.unit_price) }}</td>
+          <td class="num"><strong>₹{{ "%.2f"|format(item.subtotal) }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="totals">
+      <div class="totals-row">
+        <span>Subtotal</span>
+        <span>₹{{ "%.2f"|format(sale.subtotal if sale.subtotal else sale.total_amount + (sale.discount_amount or 0)) }}</span>
+      </div>
+      <div class="totals-row">
+        <span>Discount</span>
+        <span>-₹{{ "%.2f"|format(sale.discount_amount or 0) }}</span>
+      </div>
+      <div class="totals-row totals-grand">
+        <span>Grand Total</span>
+        <span>₹{{ "%.2f"|format(sale.total_amount) }}</span>
+      </div>
+    </div>
+
+    <div class="footer-note">Thank you for shopping with {{ sale.shop_name }}! &bull; Powered by StockSphere</div>
+  </div>
+
+  <div class="actions">
+    <button type="button" class="btn" onclick="window.print()">Print Invoice</button>
+    <a class="btn btn-secondary" href="{{ url_for('billing.pos_page') }}">New Sale / POS</a>
+    <a class="btn btn-secondary" href="{{ url_for('billing.sales_history') }}">Sales History</a>
+    <a class="btn btn-secondary" href="{{ url_for('dashboard') }}">Dashboard</a>
+  </div>
+</body>
+</html>

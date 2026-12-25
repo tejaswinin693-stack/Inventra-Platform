@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Shop Profile &amp; Settings — StockSphere{% endblock %}
+{% block content %}
+<style>
+  .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; align-items: start; }
+  .logo-preview { max-width: 160px; max-height: 110px; border-radius: 12px; border: 1px solid var(--border); padding: 6px; background: #fff; display: block; margin-bottom: 0.85rem; box-shadow: var(--shadow-sm); }
+  @media (max-width: 600px) {
+    .settings-card .btn { width: 100%; min-height: 44px; text-align: center; }
+  }
+</style>
+
+<div class="page-header">
+  <div>
+    <h1>Shop Profile &amp; Settings</h1>
+    <p>Configure business details, invoice branding, and administrator security</p>
+  </div>
+  <a class="btn btn-secondary" href="{{ url_for('dashboard') }}">← Back to Dashboard</a>
+</div>
+
+<div class="card settings-card">
+  <div class="card-header"><h3 class="card-title">Shop Details</h3></div>
+  <form method="POST" action="{{ url_for('settings.shop_settings') }}">
+    <div class="form-grid">
+      <div>
+        <label for="s_shop_name">Shop Name *</label>
+        <input type="text" id="s_shop_name" name="shop_name" maxlength="120" value="{{ shop.shop_name }}" required />
+      </div>
+      <div>
+        <label for="s_shop_type">Business Type *</label>
+        <select id="s_shop_type" name="shop_type">
+          {% for cat in categories %}
+            <option value="{{ cat }}" {% if shop.shop_type == cat %}selected{% endif %}>{{ cat }}</option>
+          {% endfor %}
+          {% if shop.shop_type and shop.shop_type not in categories %}
+            <option value="{{ shop.shop_type }}" selected>{{ shop.shop_type }}</option>
+          {% endif %}
+        </select>
+      </div>
+      <div>
+        <label for="s_owner_name">Owner Name *</label>
+        <input type="text" id="s_owner_name" name="owner_name" maxlength="120" value="{{ shop.owner_name }}" required />
+      </div>
+      <div>
+        <label for="s_email">Email Address *</label>
+        <input type="email" id="s_email" name="email" value="{{ shop.email }}" required />
+      </div>
+      <div>
+        <label for="s_phone">Phone Number</label>
+        <input type="text" id="s_phone" name="phone" maxlength="20" value="{{ shop.phone or '' }}" placeholder="e.g., +91 98765 43210" />
+      </div>
+      <div>
+        <label for="s_gst">GST Number (optional)</label>
+        <input type="text" id="s_gst" name="gst_number" maxlength="15" value="{{ shop.gst_number or '' }}" placeholder="e.g., 22AAAAA0000A1Z5" style="text-transform:uppercase;" />
+      </div>
+      <div class="full">
+        <label for="s_address">Shop Address</label>
+        <textarea id="s_address" name="address" rows="3" placeholder="Street, City, State, PIN">{{ shop.address or '' }}</textarea>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn">Save Shop Profile</button>
+    </div>
+  </form>
+</div>
+
+<div class="settings-grid">
+  <div class="card settings-card" style="margin-bottom:0;">
+    <div class="card-header"><h3 class="card-title">Shop Logo</h3></div>
+    {% if shop.logo_path %}
+      <img class="logo-preview" src="{{ url_for('static', filename=shop.logo_path) }}" alt="{{ shop.shop_name }} logo" />
+    {% else %}
+      <p class="text-sm text-muted">No logo uploaded yet. Uploaded logos appear on the dashboard and printed invoices.</p>
+    {% endif %}
+    <form method="POST" action="{{ url_for('settings.upload_logo') }}" enctype="multipart/form-data">
+      <label for="s_logo">Upload Logo (PNG, JPG, WEBP — max 2 MB)</label>
+      <input type="file" id="s_logo" name="logo" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" required />
+      <button type="submit" class="btn btn-secondary">Upload / Update Logo</button>
+    </form>
+  </div>
+
+  <div class="card settings-card" style="margin-bottom:0;">
+    <div class="card-header"><h3 class="card-title">Change Password</h3></div>
+    <form method="POST" action="{{ url_for('settings.change_password') }}">
+      <label for="cp_current">Current Password *</label>
+      <input type="password" id="cp_current" name="current_password" required />
+      <label for="cp_new">New Password * (min 6 characters)</label>
+      <input type="password" id="cp_new" name="new_password" minlength="6" required />
+      <label for="cp_confirm">Confirm New Password *</label>
+      <input type="password" id="cp_confirm" name="confirm_password" minlength="6" required />
+      <button type="submit" class="btn">Update Password</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

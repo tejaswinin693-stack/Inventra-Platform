@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Welcome to StockSphere — Smart Inventory &amp; Billing SaaS{% endblock %}
+{% block content %}
+<section class="hero">
+  <span class="badge badge-info" style="background:rgba(34,211,238,0.16); color:#a5f3fc; border-color:rgba(34,211,238,0.3);">Multi-Tenant Retail SaaS Platform</span>
+  <h1>Modern inventory, barcode &amp; POS billing for every retail shop.</h1>
+  <p>Manage grocery, stationery, and general retail stock with camera barcode scanning, package label OCR, unique internal QR labels, real-time alerts, and instant printable invoices.</p>
+  <div class="btn-group">
+    <a class="btn btn-lg" href="{{ url_for('auth.register') }}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+      Register Your Shop
+    </a>
+    <a class="btn btn-lg btn-secondary" style="background:rgba(255,255,255,0.1); color:#fff; border-color:rgba(255,255,255,0.22);" href="{{ url_for('auth.login') }}">
+      Shop Login
+    </a>
+  </div>
+</section>
+
+<section class="feature-grid">
+  <div class="feature-card">
+    <div class="feature-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14"/><path d="M8 5v14"/><path d="M12 5v14"/><path d="M17 5v14"/><path d="M21 5v14"/></svg>
+    </div>
+    <h3>Barcode Scanning &amp; OCR</h3>
+    <p>Scan EAN-13, UPC, and QR codes via phone camera or USB scanner, plus extract MFG, EXP, Batch &amp; MRP from package labels.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/></svg>
+    </div>
+    <h3>Internal QR Stock Tracking</h3>
+    <p>Generate printable unique QR labels for every product to perform instant Stock In, Stock Out, and audit history tracking.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+    </div>
+    <h3>Fast POS &amp; Invoices</h3>
+    <p>Multi-item shopping cart with automatic totals, discounts, atomic stock deduction, and GST-ready printable customer invoices.</p>
+  </div>
+  <div class="feature-card">
+    <div class="feature-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>
+    </div>
+    <h3>Strict Multi-Tenant Security</h3>
+    <p>Every shop's inventory, suppliers, QR labels, invoices, and settings remain completely isolated with role-based access control.</p>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Register Shop — StockSphere{% endblock %}
+{% block content %}
+<div class="auth-wrap wide">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+          <path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>
+        </svg>
+      </div>
+      <div>
+        <div style="font-weight:800; font-size:1.15rem;">StockSphere</div>
+        <div class="text-xs text-muted">Create Your Multi-Tenant Shop Account</div>
+      </div>
+    </div>
+    <h2 style="margin:0 0 0.25rem; font-size:1.45rem;">Register your shop</h2>
+    <p class="text-sm text-muted" style="margin:0 0 1.35rem;">Get your isolated inventory workspace, POS billing, and QR scanner ready in seconds.</p>
+    <form method="POST">
+      <div class="form-grid">
+        <div class="full">
+          <label for="r_shop_name">Shop Name *</label>
+          <input type="text" id="r_shop_name" name="shop_name" placeholder="e.g., Green Valley Supermart" required />
+        </div>
+        <div>
+          <label for="r_shop_type">Retail Category *</label>
+          <select id="r_shop_type" name="shop_type">
+            {% for cat in categories %}
+              <option value="{{ cat }}">{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="r_owner_name">Owner Full Name *</label>
+          <input type="text" id="r_owner_name" name="owner_name" placeholder="Full name" required />
+        </div>
+        <div>
+          <label for="r_email">Email *</label>
+          <input type="email" id="r_email" name="email" placeholder="owner@shop.com" required />
+        </div>
+        <div>
+          <label for="r_phone">Phone</label>
+          <input type="text" id="r_phone" name="phone" placeholder="+91 98765 43210" />
+        </div>
+        <div>
+          <label for="r_username">Admin Username *</label>
+          <input type="text" id="r_username" name="username" placeholder="username" required />
+        </div>
+        <div>
+          <label for="r_password">Password (min 6 chars) *</label>
+          <input type="password" id="r_password" name="password" minlength="6" placeholder="••••••••" required />
+        </div>
+      </div>
+      <button class="btn btn-lg" style="width:100%;" type="submit">Create Shop Account</button>
+    </form>
+    <p class="text-sm text-muted" style="text-align:center; margin:1.25rem 0 0;">
+      Already have an account? <a href="{{ url_for('auth.login') }}"><strong>Log in</strong></a>
+    </p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}{{ product.name }} — StockSphere{% endblock %}
+{% block content %}
+<style>
+  .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; margin-bottom: 1.25rem; }
+  .qr-box { text-align: center; }
+  .qr-box img { width: 190px; max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 12px; padding: 8px; background: #fff; box-shadow: var(--shadow-sm); }
+  .qr-code-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; color: var(--text-secondary); background: #f1f5f9; border: 1px solid var(--border); padding: 0.3rem 0.65rem; border-radius: 8px; display: inline-block; margin: 0.65rem 0; word-break: break-all; }
+  .qr-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; margin-top: 0.5rem; }
+  .spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.85rem; }
+  .spec-item { background: var(--surface-muted); border: 1px solid var(--border); border-radius: 10px; padding: 0.7rem 0.85rem; }
+  .spec-label { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 700; }
+  .spec-val { font-size: 0.96rem; font-weight: 600; color: var(--text); margin-top: 0.15rem; }
+  @media (max-width: 600px) {
+    .qr-actions .btn, .stock-submit-btn { width: 100%; min-height: 44px; text-align: center; }
+  }
+</style>
+
+<div class="page-header">
+  <div>
+    <h1>{{ product.name }}</h1>
+    <p><span class="mono">{{ product.product_code }}</span> &bull; {{ product.category }}{% if product.barcode %} &bull; Barcode: <span class="mono">{{ product.barcode }}</span>{% endif %}</p>
+  </div>
+  <div class="btn-group">
+    <a class="btn btn-secondary" href="{{ url_for('products.edit_product', product_id=product.id) }}">Edit Product</a>
+    <a class="btn" href="{{ url_for('products.list_products') }}">← Back to Products</a>
+  </div>
+</div>
+
+<div class="card">
+  {% if product.image_url %}
+    <div style="margin-bottom:1rem;">
+      <img src="{{ product.image_url }}" alt="{{ product.name }}" style="max-height:160px; border-radius:12px; border:1px solid var(--border); padding:4px; background:#fff;" />
+    </div>
+  {% endif %}
+  <div class="spec-grid">
+    <div class="spec-item"><div class="spec-label">Current Stock</div><div class="spec-val tabular">{{ product.stock_quantity }} {{ product.unit }}</div></div>
+    <div class="spec-item"><div class="spec-label">Selling Price</div><div class="spec-val tabular">₹{{ "%.2f"|format(product.price) }}</div></div>
+    <div class="spec-item"><div class="spec-label">Purchase Price</div><div class="spec-val tabular">₹{{ "%.2f"|format(product.cost_price or 0) }}</div></div>
+    <div class="spec-item"><div class="spec-label">MRP</div><div class="spec-val tabular">{% if product.mrp is not none %}₹{{ "%.2f"|format(product.mrp) }}{% else %}—{% endif %}</div></div>
+    <div class="spec-item"><div class="spec-label">Brand</div><div class="spec-val">{{ product.brand or '—' }}</div></div>
+    <div class="spec-item"><div class="spec-label">Manufacturer</div><div class="spec-val">{{ product.manufacturer or '—' }}</div></div>
+    <div class="spec-item"><div class="spec-label">Package Size</div><div class="spec-val">{{ product.package_size or '—' }}</div></div>
+    <div class="spec-item"><div class="spec-label">Min Threshold</div><div class="spec-val tabular">{{ product.low_stock_threshold }} {{ product.unit }}</div></div>
+    <div class="spec-item"><div class="spec-label">MFG Date</div><div class="spec-val">{{ product.manufacturing_date or 'N/A' }}</div></div>
+    <div class="spec-item"><div class="spec-label">Expiry Date</div><div class="spec-val">{{ product.expiry_date or 'N/A' }}</div></div>
+    <div class="spec-item"><div class="spec-label">Batch No</div><div class="spec-val mono">{{ product.batch_number or '—' }}</div></div>
+    <div class="spec-item"><div class="spec-label">Supplier</div><div class="spec-val">{{ product.supplier_name or 'None' }}</div></div>
+  </div>
+  {% if product.description %}
+    <p class="text-sm text-secondary" style="margin:1rem 0 0;"><strong>Description:</strong> {{ product.description }}</p>
+  {% endif %}
+  <p class="text-xs text-muted" style="margin:0.75rem 0 0;">Added: {{ product.created_at }} &bull; Updated: {{ product.updated_at }}</p>
+</div>
+
+<div class="detail-grid">
+  <div class="card qr-box" style="margin-bottom:0;">
+    <div class="card-header" style="justify-content:center;"><h3 class="card-title">Internal StockSphere QR Code</h3></div>
+    <img src="{{ url_for('qr.product_qr_image', product_id=product.id) }}" alt="QR code for {{ product.name }}" />
+    <div><span class="qr-code-text" id="productQrToken">{{ product.qr_code }}</span></div>
+    <div class="qr-actions">
+      <a class="btn btn-sm" href="{{ url_for('qr.download_product_qr', product_id=product.id) }}">Download QR</a>
+      <a class="btn btn-sm btn-secondary" href="{{ url_for('qr.print_product_qr', product_id=product.id) }}" target="_blank" rel="noopener">Print Label</a>
+      <a class="btn btn-sm btn-secondary" href="{{ url_for('qr.qr_scanner') }}">Scan Another QR</a>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:0;">
+    <div class="card-header"><h3 class="card-title">Quick Stock Update</h3></div>
+    <p class="text-sm text-secondary" style="margin:0 0 0.85rem;">
+      Current Stock: <strong>{{ product.stock_quantity }} {{ product.unit }}</strong>
+    </p>
+    <form method="POST" action="{{ url_for('qr.update_stock', product_id=product.id) }}">
+      <label for="stock_action">Action</label>
+      <select id="stock_action" name="action" required>
+        <option value="stock_in">Stock In (+ Add)</option>
+        <option value="stock_out">Stock Out (− Subtract)</option>
+        <option value="set_stock">Set Exact Stock (= Update)</option>
+      </select>
+      <label for="stock_qty">Quantity ({{ product.unit }})</label>
+      <input type="number" id="stock_qty" name="quantity" step="0.001" min="0" placeholder="e.g., 5 or 1.5" required />
+      <label for="stock_note">Note (optional)</label>
+      <input type="text" id="stock_note" name="note" maxlength="200" placeholder="e.g., Supplier delivery, shelf count" />
+      <button type="submit" class="btn stock-submit-btn">Update Stock</button>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="padding:0; overflow:hidden;">
+  <div style="padding:1.15rem 1.35rem; border-bottom:1px solid var(--border);">
+    <h3 class="card-title">Stock Movement History</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date &amp; Time</th>
+          <th>Action</th>
+          <th>Quantity</th>
+          <th>Before → After</th>
+          <th>User</th>
+          <th>Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in movements %}
+        <tr>
+          <td class="text-xs text-muted">{{ m.created_at }}</td>
+          <td>
+            {% if m.action == 'stock_in' %}
+              <span class="badge badge-ok">Stock In</span>
+            {% elif m.action == 'stock_out' %}
+              <span class="badge badge-danger">Stock Out</span>
+            {% else %}
+              <span class="badge badge-warn">Set Stock</span>
+            {% endif %}
+          </td>
+          <td class="tabular">
+            <strong>{% if m.action == 'stock_in' %}+{{ m.quantity }}{% elif m.action == 'stock_out' %}-{{ m.quantity }}{% else %}{{ "%+g"|format(m.quantity) }}{% endif %}</strong> {{ product.unit }}
+          </td>
+          <td class="tabular">{{ m.previous_stock }} → {{ m.new_stock }} {{ product.unit }}</td>
+          <td>{{ m.user_name or 'System' }}</td>
+          <td class="text-secondary">{{ m.note or '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6"><div class="empty-state"><p>No stock movements recorded yet.</p></div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

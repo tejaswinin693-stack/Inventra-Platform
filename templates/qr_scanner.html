@@ -1,0 +1,431 @@
+{% extends "base.html" %}
+{% block title %}QR Scanner — StockSphere{% endblock %}
+{% block content %}
+<style>
+  .qr-card { max-width: 640px; margin: 0 auto 1rem; }
+  .qr-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .qr-viewport {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    margin: 0.75rem auto;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #000;
+    display: none;
+  }
+  .qr-viewport video {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 62vh;
+    object-fit: contain;
+    background: #000;
+  }
+  .qr-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .qr-frame {
+    width: 65%;
+    max-width: 240px;
+    aspect-ratio: 1 / 1;
+    border: 3px solid #22c55e;
+    border-radius: 12px;
+    box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.35);
+  }
+  .qr-guide {
+    position: relative;
+    z-index: 2;
+    margin-top: 0.65rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.75);
+    color: #fff;
+    font-size: 0.8rem;
+  }
+  .camera-select-wrap { margin-top: 0.5rem; display: none; }
+  .qr-manual-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: stretch; margin-top: 0.6rem; }
+  .qr-manual-row input { flex: 1 1 200px; margin: 0; }
+  @media (max-width: 600px) {
+    .qr-card .row-flex { flex-direction: column; align-items: stretch; }
+    .qr-actions .btn, .qr-manual-row .btn { width: 100%; min-height: 44px; text-align: center; font-size: 1rem; }
+    .qr-manual-row input { min-height: 44px; font-size: 1rem; }
+  }
+</style>
+
+<div class="page-header">
+  <div>
+    <h1>Internal QR Scanner</h1>
+    <p>Scan a StockSphere product label to open its details and update stock</p>
+  </div>
+  <a class="btn btn-secondary" href="{{ url_for('products.list_products') }}">← Back to Products</a>
+</div>
+
+<div class="card qr-card" style="max-width:700px; margin:0;">
+  <div class="row-flex">
+    <h3 class="card-title">Scan StockSphere QR Code</h3>
+    <div class="qr-actions">
+      <button type="button" id="qrStartBtn" class="btn">Start QR Scanner</button>
+      <button type="button" id="qrTorchBtn" class="btn btn-secondary" style="display:none;">Flashlight: Off</button>
+      <button type="button" id="qrStopBtn" class="btn btn-secondary" style="display:none;">Stop Scanner</button>
+    </div>
+  </div>
+  <p style="margin:0.5rem 0; color:#475569; font-size:0.9rem;">
+    Point your rear camera at a StockSphere product QR label to open its details and update stock. Camera access requires HTTPS (or localhost).
+  </p>
+  <div id="qrCameraWrap" class="camera-select-wrap">
+    <label for="qrCameraSelect">Camera</label>
+    <select id="qrCameraSelect"></select>
+  </div>
+  <div id="qrViewport" class="qr-viewport">
+    <video id="qrVideo" autoplay playsinline muted></video>
+    <div class="qr-overlay" aria-hidden="true">
+      <div class="qr-frame"></div>
+      <div class="qr-guide">Center StockSphere QR code</div>
+    </div>
+  </div>
+  <div id="qrStatus" style="margin-top:0.75rem;"></div>
+  <div class="qr-manual-row">
+    <input type="text" id="qrManualInput" autocomplete="off" placeholder="Or enter QR ID (e.g., SSQR-1-...)..." />
+    <button type="button" id="qrOpenBtn" class="btn btn-secondary">Open Product</button>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/zxing-browser.min.js') }}"></script>
+<script>
+(function() {
+  const startBtn = document.getElementById("qrStartBtn");
+  const stopBtn = document.getElementById("qrStopBtn");
+  const torchBtn = document.getElementById("qrTorchBtn");
+  const cameraWrap = document.getElementById("qrCameraWrap");
+  const cameraSelect = document.getElementById("qrCameraSelect");
+  const viewport = document.getElementById("qrViewport");
+  const videoEl = document.getElementById("qrVideo");
+  const statusEl = document.getElementById("qrStatus");
+  const manualInput = document.getElementById("qrManualInput");
+  const openBtn = document.getElementById("qrOpenBtn");
+
+  let codeReader = null;
+  let activeStream = null;
+  let scanLoopTimer = null;
+  let captureCanvas = null;
+  let captureCtx = null;
+  let isHandling = false;
+  let isResolving = false;
+  let torchEnabled = false;
+  let sessionId = 0;
+  let selectedDeviceId = "";
+  let ignoreSelect = false;
+
+  const BF = (typeof ZXingBrowser !== "undefined" && ZXingBrowser.BarcodeFormat) ? ZXingBrowser.BarcodeFormat : null;
+  const QR_FORMAT = BF ? BF.QR_CODE : 11;
+
+  function buildHints() {
+    const hints = new Map();
+    hints.set(3, true); // TRY_HARDER
+    hints.set(2, [QR_FORMAT]); // POSSIBLE_FORMATS = QR_CODE
+    return hints;
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function setStatus(html, cls) {
+    statusEl.innerHTML = `<div class="flash ${cls}">${html}</div>`;
+  }
+
+  function stopTracks(stream) {
+    if (stream && stream.getTracks) {
+      stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+    }
+  }
+
+  function activeTrack() {
+    if (activeStream && activeStream.getVideoTracks) {
+      const t = activeStream.getVideoTracks();
+      if (t.length) return t[0];
+    }
+    return null;
+  }
+
+  async function stopScanner(silent) {
+    sessionId += 1;
+    if (scanLoopTimer) {
+      clearTimeout(scanLoopTimer);
+      scanLoopTimer = null;
+    }
+    const track = activeTrack();
+    if (torchEnabled && track && track.applyConstraints) {
+      try { await track.applyConstraints({ advanced: [{ torch: false }] }); } catch (_) {}
+    }
+    torchEnabled = false;
+    torchBtn.style.display = "none";
+    torchBtn.textContent = "Flashlight: Off";
+    if (activeStream) {
+      stopTracks(activeStream);
+      activeStream = null;
+    }
+    if (videoEl && videoEl.srcObject) {
+      stopTracks(videoEl.srcObject);
+      videoEl.srcObject = null;
+    }
+    codeReader = null;
+    captureCanvas = null;
+    captureCtx = null;
+    viewport.style.display = "none";
+    startBtn.style.display = "inline-block";
+    stopBtn.style.display = "none";
+    if (!silent) setStatus("Scanner stopped.", "info");
+  }
+
+  function extractToken(raw) {
+    const val = (raw || "").trim();
+    if (!val) return "";
+    const match = val.match(/\/qr\/([^/?#]+)/i);
+    return (match ? match[1] : val).trim().toUpperCase();
+  }
+
+  async function resolveQrCode(rawValue) {
+    const token = extractToken(rawValue);
+    if (!token) {
+      setStatus("Please scan or enter a StockSphere QR code.", "warning");
+      return;
+    }
+    if (isResolving) return;
+    isResolving = true;
+    setStatus(`Checking QR code <strong>${escapeHtml(token)}</strong>...`, "info");
+    try {
+      const res = await fetch(`/api/qr/${encodeURIComponent(token)}`, {
+        headers: { "Accept": "application/json" }
+      });
+      const ct = (res.headers.get("content-type") || "").toLowerCase();
+      if (res.redirected || !ct.includes("application/json")) {
+        setStatus("Your session may have expired. Please log in again.", "warning");
+        return;
+      }
+      const data = await res.json();
+      if (res.ok && data.status === "ok" && data.redirect_url) {
+        setStatus(`Found <strong>${escapeHtml(data.name)}</strong>. Opening product...`, "success");
+        window.location.href = data.redirect_url;
+        return;
+      }
+      const cls = data.status === "unauthorized" || data.status === "invalid" ? "danger" : "warning";
+      setStatus(escapeHtml(data.message || "Invalid QR code."), cls);
+    } catch (_) {
+      setStatus("Could not verify QR code right now. Please try again.", "warning");
+    } finally {
+      isResolving = false;
+    }
+  }
+
+  async function handleDecoded(text) {
+    if (isHandling) return;
+    isHandling = true;
+    await stopScanner(true);
+    manualInput.value = text;
+    await resolveQrCode(text);
+    isHandling = false;
+  }
+
+  function waitForVideoReady(video, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+        resolve();
+        return;
+      }
+      let settled = false;
+      const cleanup = () => {
+        clearTimeout(t);
+        video.removeEventListener("loadedmetadata", check);
+        video.removeEventListener("loadeddata", check);
+        video.removeEventListener("canplay", check);
+      };
+      const check = () => {
+        if (!settled && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+          settled = true; cleanup(); resolve();
+        }
+      };
+      const t = setTimeout(() => {
+        if (!settled) {
+          settled = true; cleanup();
+          if (video.videoWidth > 0 && video.videoHeight > 0) resolve();
+          else reject(new Error("Timed out waiting for camera video."));
+        }
+      }, timeoutMs || 7000);
+      video.addEventListener("loadedmetadata", check);
+      video.addEventListener("loadeddata", check);
+      video.addEventListener("canplay", check);
+    });
+  }
+
+  async function openCamera(deviceId) {
+    const candidates = [];
+    if (deviceId) {
+      candidates.push(
+        { audio: false, video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } },
+        { audio: false, video: { deviceId: { exact: deviceId } } }
+      );
+    }
+    candidates.push(
+      { audio: false, video: { facingMode: { exact: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } },
+      { audio: false, video: { facingMode: { exact: "environment" } } },
+      { audio: false, video: { facingMode: { ideal: "environment" } } },
+      { audio: false, video: true }
+    );
+    let lastErr = null;
+    for (const c of candidates) {
+      try { return await navigator.mediaDevices.getUserMedia(c); }
+      catch (err) {
+        lastErr = err;
+        const n = err && err.name;
+        if (n === "NotAllowedError" || n === "PermissionDeniedError" || n === "SecurityError" || n === "NotReadableError") throw err;
+      }
+    }
+    throw lastErr || new Error("Unable to access camera.");
+  }
+
+  async function refreshCameras(activeId) {
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+      if (devices.length <= 1) { cameraWrap.style.display = "none"; return; }
+      ignoreSelect = true;
+      cameraSelect.innerHTML = "";
+      devices.forEach((d, i) => {
+        const opt = document.createElement("option");
+        opt.value = d.deviceId;
+        opt.textContent = d.label || `Camera ${i + 1}`;
+        cameraSelect.appendChild(opt);
+      });
+      if (activeId) cameraSelect.value = activeId;
+      selectedDeviceId = cameraSelect.value;
+      cameraWrap.style.display = "block";
+      ignoreSelect = false;
+    } catch (_) {}
+  }
+
+  function scheduleNext(mySession, delayMs) {
+    if (scanLoopTimer) { clearTimeout(scanLoopTimer); scanLoopTimer = null; }
+    if (mySession !== sessionId || isHandling || !codeReader) return;
+    scanLoopTimer = setTimeout(() => decodeTick(mySession), delayMs);
+  }
+
+  function decodeTick(mySession) {
+    scanLoopTimer = null;
+    if (mySession !== sessionId || isHandling || !codeReader) return;
+    if (videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) {
+      scheduleNext(mySession, 120);
+      return;
+    }
+    if (!captureCanvas) {
+      captureCanvas = document.createElement("canvas");
+      captureCtx = captureCanvas.getContext("2d", { willReadFrequently: true }) || captureCanvas.getContext("2d");
+    }
+    if (captureCanvas.width !== videoEl.videoWidth || captureCanvas.height !== videoEl.videoHeight) {
+      captureCanvas.width = videoEl.videoWidth;
+      captureCanvas.height = videoEl.videoHeight;
+    }
+    try {
+      captureCtx.drawImage(videoEl, 0, 0, captureCanvas.width, captureCanvas.height);
+      const res = codeReader.decodeFromCanvas(captureCanvas);
+      if (res && res.getText()) {
+        handleDecoded(res.getText());
+        return;
+      }
+    } catch (_) {}
+    scheduleNext(mySession, 120);
+  }
+
+  async function startScanner(deviceIdOverride) {
+    if (!window.isSecureContext) {
+      setStatus("Camera access requires HTTPS (or localhost). Use manual QR entry below.", "danger");
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus("Camera API unavailable in this browser. Use manual QR entry below.", "danger");
+      return;
+    }
+    if (typeof ZXingBrowser === "undefined" || !ZXingBrowser.BrowserMultiFormatReader) {
+      setStatus("Scanner library failed to load. Use manual QR entry below.", "danger");
+      return;
+    }
+    await stopScanner(true);
+    isHandling = false;
+    const mySession = ++sessionId;
+    viewport.style.display = "block";
+    startBtn.style.display = "none";
+    stopBtn.style.display = "inline-block";
+    setStatus("Camera starting...", "info");
+
+    let stream = null;
+    try {
+      stream = await openCamera(deviceIdOverride || "");
+      if (mySession !== sessionId) { stopTracks(stream); return; }
+      activeStream = stream;
+      videoEl.srcObject = stream;
+      try { await videoEl.play(); } catch (_) {}
+      await waitForVideoReady(videoEl, 7000);
+      if (mySession !== sessionId) { stopTracks(stream); return; }
+
+      const track = activeTrack();
+      if (track && track.getCapabilities) {
+        const caps = track.getCapabilities() || {};
+        if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) {
+          try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (_) {}
+        }
+        if (caps.torch) torchBtn.style.display = "inline-block";
+      }
+      const settings = track && track.getSettings ? track.getSettings() : {};
+      await refreshCameras(settings.deviceId || deviceIdOverride || "");
+
+      codeReader = new ZXingBrowser.BrowserMultiFormatReader(buildHints());
+      setStatus(`Scanning QR code... (${videoEl.videoWidth}×${videoEl.videoHeight})`, "info");
+      scheduleNext(mySession, 0);
+    } catch (err) {
+      if (stream) stopTracks(stream);
+      if (mySession !== sessionId) return;
+      await stopScanner(true);
+      const name = err && err.name;
+      const msg = (name === "NotAllowedError" || name === "PermissionDeniedError")
+        ? "Camera permission denied. Allow camera access in browser settings."
+        : `Camera unavailable (${(err && err.message) || err}). Use manual QR entry below.`;
+      setStatus(escapeHtml(msg), "danger");
+    }
+  }
+
+  startBtn.addEventListener("click", () => startScanner(selectedDeviceId));
+  stopBtn.addEventListener("click", () => stopScanner(false));
+  window.addEventListener("beforeunload", () => stopScanner(true));
+  window.addEventListener("pagehide", () => stopScanner(true));
+  openBtn.addEventListener("click", () => resolveQrCode(manualInput.value));
+  manualInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); resolveQrCode(manualInput.value); }
+  });
+  cameraSelect.addEventListener("change", () => {
+    if (ignoreSelect) return;
+    selectedDeviceId = cameraSelect.value || "";
+    if (activeStream) startScanner(selectedDeviceId);
+  });
+  torchBtn.addEventListener("click", async () => {
+    const track = activeTrack();
+    if (!track || !track.applyConstraints) return;
+    try {
+      torchEnabled = !torchEnabled;
+      await track.applyConstraints({ advanced: [{ torch: torchEnabled }] });
+      torchBtn.textContent = torchEnabled ? "Flashlight: On" : "Flashlight: Off";
+    } catch (_) {
+      torchEnabled = false;
+      torchBtn.textContent = "Flashlight: Off";
+    }
+  });
+})();
+</script>
+{% endblock %}

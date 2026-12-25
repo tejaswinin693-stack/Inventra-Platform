@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Login — StockSphere{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+          <path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>
+        </svg>
+      </div>
+      <div>
+        <div style="font-weight:800; font-size:1.15rem;">StockSphere</div>
+        <div class="text-xs text-muted">Smart Inventory &amp; Billing</div>
+      </div>
+    </div>
+    <h2 style="margin:0 0 0.25rem; font-size:1.45rem;">Sign in to your shop</h2>
+    <p class="text-sm text-muted" style="margin:0 0 1.35rem;">Enter your email or username to access your dashboard.</p>
+    <form method="POST">
+      <label for="login_identifier">Email or Username</label>
+      <input type="text" id="login_identifier" name="identifier" placeholder="you@shop.com or username" required autofocus />
+      <label for="login_password">Password</label>
+      <input type="password" id="login_password" name="password" placeholder="Enter your password" required />
+      <button class="btn btn-lg" style="width:100%;" type="submit">Log In</button>
+    </form>
+    <p class="text-sm text-muted" style="text-align:center; margin:1.25rem 0 0;">
+      New to StockSphere? <a href="{{ url_for('auth.register') }}"><strong>Register your shop</strong></a>
+    </p>
+  </div>
+</div>
+{% endblock %}

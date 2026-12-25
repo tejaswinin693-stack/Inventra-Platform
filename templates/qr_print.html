@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Print QR — {{ product.name }} — StockSphere</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; margin: 0; padding: 2rem 1rem; background: #f4f7fb; color: #0f172a; text-align: center; }
+    .label-card {
+      display: inline-block;
+      width: 100%;
+      max-width: 340px;
+      background: #fff;
+      border: 2px solid #0b1220;
+      border-top: 6px solid #0d9488;
+      border-radius: 14px;
+      padding: 1.5rem;
+      box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.14);
+    }
+    .shop { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: #475569; margin-bottom: 0.25rem; }
+    .name { font-size: 1.15rem; font-weight: 700; margin: 0.25rem 0; }
+    .meta { font-size: 0.9rem; color: #334155; margin: 0.2rem 0; }
+    .qr-img { width: 210px; max-width: 100%; height: auto; margin: 0.75rem auto; display: block; }
+    .token { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; color: #0f172a; word-break: break-all; }
+    .controls { margin-top: 1.25rem; display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; }
+    .btn { display: inline-block; padding: 0.55rem 1rem; border-radius: 6px; background: #2563eb; color: #fff; text-decoration: none; border: none; cursor: pointer; font-size: 0.95rem; }
+    .btn-secondary { background: #475569; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .controls { display: none; }
+      .label-card { border: 1px solid #000; border-radius: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="label-card">
+    <div class="shop">{{ shop_name }}</div>
+    <div class="name">{{ product.name }}</div>
+    <div class="meta">Code: {{ product.product_code }} | ₹{{ "%.2f"|format(product.price) }} / {{ product.unit }}</div>
+    <img class="qr-img" src="{{ url_for('qr.product_qr_image', product_id=product.id) }}" alt="QR {{ product.qr_code }}" />
+    <div class="token">{{ product.qr_code }}</div>
+  </div>
+  <div class="controls">
+    <button type="button" class="btn" onclick="window.print()">Print Label</button>
+    <a class="btn btn-secondary" href="{{ url_for('qr.download_product_qr', product_id=product.id) }}">Download PNG</a>
+    <a class="btn btn-secondary" href="{{ url_for('products.product_detail', product_id=product.id) }}">Back to Product</a>
+  </div>
+</body>
+</html>

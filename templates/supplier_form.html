@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if supplier else 'Add' }} Supplier — StockSphere{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ 'Edit' if supplier else 'Add' }} Supplier</h1>
+    <p>Store vendor contact details for purchase tracking</p>
+  </div>
+  <a class="btn btn-secondary" href="{{ url_for('suppliers.list_suppliers') }}">← Back to Suppliers</a>
+</div>
+
+<div class="card" style="max-width:680px;">
+  <form method="POST">
+    <div class="form-grid">
+      <div class="full">
+        <label>Supplier Name *</label>
+        <input type="text" name="name" value="{{ supplier.name if supplier else '' }}" placeholder="e.g., Metro Distributors" required />
+      </div>
+      <div>
+        <label>Contact Person</label>
+        <input type="text" name="contact_person" value="{{ supplier.contact_person if supplier and supplier.contact_person else '' }}" placeholder="Full name" />
+      </div>
+      <div>
+        <label>Phone</label>
+        <input type="text" name="phone" value="{{ supplier.phone if supplier and supplier.phone else '' }}" placeholder="+91 98765 43210" />
+      </div>
+      <div class="full">
+        <label>Email</label>
+        <input type="email" name="email" value="{{ supplier.email if supplier and supplier.email else '' }}" placeholder="vendor@example.com" />
+      </div>
+      <div class="full">
+        <label>Address</label>
+        <textarea name="address" rows="2" placeholder="Street, City, State">{{ supplier.address if supplier and supplier.address else '' }}</textarea>
+      </div>
+      <div class="full">
+        <label>Notes</label>
+        <textarea name="notes" rows="2" placeholder="Payment terms, delivery days, etc.">{{ supplier.notes if supplier and supplier.notes else '' }}</textarea>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn" type="submit">{{ 'Save Changes' if supplier else 'Create Supplier' }}</button>
+      <a class="btn btn-secondary" href="{{ url_for('suppliers.list_suppliers') }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

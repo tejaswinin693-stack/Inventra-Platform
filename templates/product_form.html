@@ -1,0 +1,1035 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if product else 'Add' }} Product — StockSphere{% endblock %}
+{% block content %}
+{% if not product %}
+<style>
+  .scanner-card { max-width: 760px; margin: 0 0 1.25rem; }
+  .scanner-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .scanner-viewport {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    margin: 0.75rem auto;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #000;
+    display: none;
+  }
+  .scanner-viewport video {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 62vh;
+    object-fit: contain;
+    background: #000;
+  }
+  .scan-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .scan-frame {
+    position: relative;
+    width: 82%;
+    max-width: 340px;
+    height: 44%;
+    min-height: 110px;
+    max-height: 200px;
+    border-radius: 8px;
+    box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.35);
+    border: 2px solid rgba(255, 255, 255, 0.75);
+  }
+  .scan-frame::before,
+  .scan-frame::after,
+  .scan-frame span::before,
+  .scan-frame span::after {
+    content: "";
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    border-color: #22c55e;
+    border-style: solid;
+  }
+  .scan-frame::before { top: -2px; left: -2px; border-width: 4px 0 0 4px; border-top-left-radius: 8px; }
+  .scan-frame::after { top: -2px; right: -2px; border-width: 4px 4px 0 0; border-top-right-radius: 8px; }
+  .scan-frame span::before { bottom: -2px; left: -2px; border-width: 0 0 4px 4px; border-bottom-left-radius: 8px; }
+  .scan-frame span::after { bottom: -2px; right: -2px; border-width: 0 4px 4px 0; border-bottom-right-radius: 8px; }
+  .scan-laser {
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    top: 50%;
+    height: 2px;
+    background: rgba(34, 197, 94, 0.9);
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+  }
+  .scan-guide-text {
+    position: relative;
+    z-index: 2;
+    margin-top: 0.65rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    color: #fff;
+    font-size: 0.8rem;
+  }
+  .camera-select-wrap { margin-top: 0.5rem; display: none; }
+  .camera-select-wrap label { font-size: 0.85rem; font-weight: 600; color: #334155; }
+  .camera-select-wrap select { margin: 0.25rem 0 0.25rem; }
+  .scanner-manual-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: stretch; margin-top: 0.6rem; }
+  .scanner-manual-row input { flex: 1 1 200px; margin: 0; }
+  @media (max-width: 600px) {
+    .scanner-card .row-flex { flex-direction: column; align-items: stretch; }
+    .scanner-actions .btn,
+    .scanner-manual-row .btn,
+    #scanPackageBtn { width: 100%; min-height: 44px; text-align: center; font-size: 1rem; }
+    .scanner-manual-row input { min-height: 44px; font-size: 1rem; }
+    .scan-frame { width: 88%; height: 48%; }
+  }
+</style>
+
+<div class="card scanner-card">
+  <div class="row-flex">
+    <h3 style="margin:0;">Scan Manufacturer Barcode / QR</h3>
+    <div class="scanner-actions">
+      <button type="button" id="startScanBtn" class="btn">Scan Barcode / QR</button>
+      <button type="button" id="torchBtn" class="btn btn-secondary" style="display:none;">Flashlight: Off</button>
+      <button type="button" id="stopScanBtn" class="btn btn-secondary" style="display:none;">Stop Scanner</button>
+    </div>
+  </div>
+  <p style="margin:0.5rem 0; color:#475569; font-size:0.9rem;">
+    Defaults to your device's rear camera. Supports EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39, ITF, and QR Code. Camera access requires HTTPS (or localhost).
+  </p>
+  <div id="cameraSelectWrap" class="camera-select-wrap">
+    <label for="cameraSelect">Camera</label>
+    <select id="cameraSelect"></select>
+  </div>
+  <div id="reader" class="scanner-viewport">
+    <video id="scannerVideo" autoplay playsinline muted></video>
+    <div class="scan-overlay" aria-hidden="true">
+      <div class="scan-frame"><span></span><div class="scan-laser"></div></div>
+      <div class="scan-guide-text">Align barcode inside the frame</div>
+    </div>
+  </div>
+  <div id="scanStats" style="font-size:0.8rem; color:#64748b; margin-top:0.25rem; display:none;"></div>
+  <div class="scanner-manual-row">
+    <input type="text" id="manualBarcodeInput" inputmode="text" autocomplete="off" placeholder="Or enter / USB-scan barcode manually..." />
+    <button type="button" id="lookupBtn" class="btn btn-secondary">Lookup Barcode</button>
+    <button type="button" id="inspectFrameBtn" class="btn btn-secondary">Inspect Last Frame</button>
+  </div>
+  <canvas id="lastFrameCanvas" style="display:none; max-width:100%; margin-top:0.5rem; border:1px solid #cbd5e1; border-radius:4px;"></canvas>
+  <div id="scanStatus" style="margin-top:0.75rem;"></div>
+</div>
+
+<div class="card" style="max-width:760px; margin:0 0 1.25rem;">
+  <div class="row-flex">
+    <h3 class="card-title">Step 3: Scan Package Details (OCR)</h3>
+    <div>
+      <input type="file" id="ocrImageInput" accept="image/*" capture="environment" style="display:none;" />
+      <button type="button" id="scanPackageBtn" class="btn btn-secondary">Scan Package Details</button>
+    </div>
+  </div>
+  <p style="margin:0.5rem 0; color:#475569; font-size:0.9rem;">
+    Capture a clear photo of the printed label to extract MFG, EXP, Batch No, MRP, and Net Weight. Always verify extracted values before saving.
+  </p>
+  <div id="ocrStatus" style="margin-top:0.5rem;"></div>
+</div>
+{% endif %}
+
+<div class="page-header">
+  <div>
+    <h1>{{ 'Edit' if product else 'Add' }} Product</h1>
+    <p>{% if product %}Update product details, pricing, and stock thresholds{% else %}Scan a barcode, extract label details via OCR, or enter manually{% endif %}</p>
+  </div>
+  <a class="btn btn-secondary" href="{{ url_for('products.list_products') }}">← Back to Products</a>
+</div>
+
+<div class="card" style="max-width:760px;">
+  <div class="card-header"><h3 class="card-title">Product Details</h3></div>
+  <form method="POST" id="productForm">
+    <div class="form-grid">
+      <div>
+        <label>Product Code *</label>
+        <input type="text" id="f_product_code" name="product_code" value="{{ product.product_code if product else '' }}" required />
+      </div>
+      <div>
+        <label>Manufacturer Barcode</label>
+        <input type="text" id="f_barcode" name="barcode" value="{{ product.barcode if product and product.barcode else '' }}" />
+      </div>
+      <div class="full">
+        <label>Product Name *</label>
+        <input type="text" id="f_name" name="name" value="{{ product.name if product else '' }}" required />
+      </div>
+      <div>
+        <label>Brand</label>
+        <input type="text" id="f_brand" name="brand" value="{{ product.brand if product and product.brand else '' }}" />
+      </div>
+      <div>
+        <label>Manufacturer</label>
+        <input type="text" id="f_manufacturer" name="manufacturer" value="{{ product.manufacturer if product and product.manufacturer else '' }}" />
+      </div>
+      <div>
+        <label>Package Size</label>
+        <input type="text" id="f_package_size" name="package_size" value="{{ product.package_size if product and product.package_size else '' }}" placeholder="e.g., 500 g, 1 L" />
+      </div>
+      <div>
+        <label>Category *</label>
+        <select id="f_category" name="category">
+          {% for c in categories %}
+            <option value="{{ c.name }}" {% if product and product.category == c.name %}selected{% endif %}>{{ c.group_name }} — {{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Measurement Unit *</label>
+        <select id="f_unit" name="unit">
+          {% for u in units %}
+            <option value="{{ u }}" {% if product and product.unit == u %}selected{% endif %}>{{ u }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Supplier</label>
+        <select name="supplier_id">
+          <option value="">-- None --</option>
+          {% for s in suppliers %}
+            <option value="{{ s.id }}" {% if product and product.supplier_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Purchase Price</label>
+        <input type="number" step="0.01" min="0" name="cost_price" value="{{ product.cost_price if product else '0' }}" />
+      </div>
+      <div>
+        <label>Selling Price *</label>
+        <input type="number" step="0.01" min="0" name="price" value="{{ product.price if product else '0' }}" required />
+      </div>
+      <div>
+        <label>Current Stock Quantity *</label>
+        <input type="number" step="0.001" min="0" name="stock_quantity" value="{{ product.stock_quantity if product else '0' }}" required />
+      </div>
+      <div>
+        <label>Minimum Stock Threshold *</label>
+        <input type="number" step="0.001" min="0" name="low_stock_threshold" value="{{ product.low_stock_threshold if product else '5' }}" required />
+      </div>
+      <div>
+        <label>Manufacturing Date (optional)</label>
+        <input type="date" id="f_manufacturing_date" name="manufacturing_date" value="{{ product.manufacturing_date if product and product.manufacturing_date else '' }}" />
+      </div>
+      <div>
+        <label>Expiry Date (optional)</label>
+        <input type="date" id="f_expiry_date" name="expiry_date" value="{{ product.expiry_date if product and product.expiry_date else '' }}" />
+      </div>
+      <div>
+        <label>Batch / Lot Number (optional)</label>
+        <input type="text" id="f_batch_number" name="batch_number" value="{{ product.batch_number if product and product.batch_number else '' }}" placeholder="e.g., B2409A" />
+      </div>
+      <div>
+        <label>MRP (optional)</label>
+        <input type="number" id="f_mrp" step="0.01" min="0" name="mrp" value="{{ product.mrp if product and product.mrp is not none else '' }}" placeholder="e.g., 120.00" />
+      </div>
+      <div class="full">
+        <label>Image URL (optional)</label>
+        <input type="url" id="f_image_url" name="image_url" value="{{ product.image_url if product and product.image_url else '' }}" />
+      </div>
+      <div class="full">
+        <label>Description</label>
+        <textarea id="f_description" name="description" rows="3">{{ product.description if product and product.description else '' }}</textarea>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn" type="submit">{{ 'Save Changes' if product else 'Create Product' }}</button>
+      <a class="btn btn-secondary" href="{{ url_for('products.list_products') }}">Cancel</a>
+    </div>
+  </form>
+</div>
+
+{% if not product %}
+<script src="{{ url_for('static', filename='js/zxing-browser.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/tesseract.min.js') }}"></script>
+<script>
+(function() {
+  const startBtn = document.getElementById("startScanBtn");
+  const stopBtn = document.getElementById("stopScanBtn");
+  const torchBtn = document.getElementById("torchBtn");
+  const cameraSelectWrap = document.getElementById("cameraSelectWrap");
+  const cameraSelect = document.getElementById("cameraSelect");
+  const readerEl = document.getElementById("reader");
+  const videoEl = document.getElementById("scannerVideo");
+  const statsEl = document.getElementById("scanStats");
+  const manualInput = document.getElementById("manualBarcodeInput");
+  const lookupBtn = document.getElementById("lookupBtn");
+  const inspectFrameBtn = document.getElementById("inspectFrameBtn");
+  const lastFrameCanvas = document.getElementById("lastFrameCanvas");
+  const statusEl = document.getElementById("scanStatus");
+
+  let codeReader = null;
+  let activeStream = null;
+  let scanLoopTimer = null;
+  let captureCanvas = null;
+  let captureCtx = null;
+  let isStartingScanner = false;
+  let isHandlingScan = false;
+  let isLookingUp = false;
+  let torchEnabled = false;
+  let scannerSessionId = 0;
+  let scanAttempts = 0;
+  let scanStartTime = 0;
+  let lastErrorMsg = "None";
+  let focusStatus = "unknown";
+  let selectedDeviceId = "";
+  let ignoreSelectChange = false;
+  let activeCameraLabel = "";
+
+  // @zxing/browser@0.1.5 UMD exports BarcodeFormat, NOT DecodeHintType.
+  // Verified enum values from static/js/zxing-browser.min.js:
+  // DecodeHintType: POSSIBLE_FORMATS = 2, TRY_HARDER = 3
+  // BarcodeFormat: CODE_39 = 2, CODE_128 = 4, EAN_8 = 6, EAN_13 = 7, ITF = 8, QR_CODE = 11, UPC_A = 14, UPC_E = 15
+  const HINT_POSSIBLE_FORMATS = (typeof ZXingBrowser !== "undefined" && ZXingBrowser.DecodeHintType && ZXingBrowser.DecodeHintType.POSSIBLE_FORMATS !== undefined)
+    ? ZXingBrowser.DecodeHintType.POSSIBLE_FORMATS
+    : 2;
+  const HINT_TRY_HARDER = (typeof ZXingBrowser !== "undefined" && ZXingBrowser.DecodeHintType && ZXingBrowser.DecodeHintType.TRY_HARDER !== undefined)
+    ? ZXingBrowser.DecodeHintType.TRY_HARDER
+    : 3;
+
+  function getBarcodeFormatMap() {
+    const BF = (typeof ZXingBrowser !== "undefined" && ZXingBrowser.BarcodeFormat) ? ZXingBrowser.BarcodeFormat : null;
+    return {
+      CODE_39: BF ? BF.CODE_39 : 2,
+      CODE_128: BF ? BF.CODE_128 : 4,
+      EAN_8: BF ? BF.EAN_8 : 6,
+      EAN_13: BF ? BF.EAN_13 : 7,
+      ITF: BF ? BF.ITF : 8,
+      QR_CODE: BF ? BF.QR_CODE : 11,
+      UPC_A: BF ? BF.UPC_A : 14,
+      UPC_E: BF ? BF.UPC_E : 15
+    };
+  }
+
+  function buildHints() {
+    const bf = getBarcodeFormatMap();
+    const hints = new Map();
+    hints.set(HINT_TRY_HARDER, true);
+    hints.set(HINT_POSSIBLE_FORMATS, [
+      bf.EAN_13,
+      bf.EAN_8,
+      bf.UPC_A,
+      bf.UPC_E,
+      bf.CODE_128,
+      bf.CODE_39,
+      bf.ITF,
+      bf.QR_CODE
+    ]);
+    return hints;
+  }
+
+  function getFormatName(result) {
+    if (!result || typeof result.getBarcodeFormat !== "function") return "Barcode";
+    const code = result.getBarcodeFormat();
+    const bf = getBarcodeFormatMap();
+    for (const [name, value] of Object.entries(bf)) {
+      if (value === code) return name.replace(/_/g, "-");
+    }
+    return "Barcode";
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function isValidBarcode(code) {
+    return /^[A-Za-z0-9\-_.]{4,64}$/.test(code);
+  }
+
+  function setStatus(html, cls) {
+    statusEl.innerHTML = `<div class="flash ${cls}">${html}</div>`;
+  }
+
+  function updateStats(detectedValue, elapsedMs) {
+    const dims = (videoEl && videoEl.videoWidth) ? `${videoEl.videoWidth}×${videoEl.videoHeight}` : "starting";
+    const camPart = activeCameraLabel ? ` | Cam: ${activeCameraLabel}` : "";
+    statsEl.style.display = "block";
+    statsEl.textContent =
+      `Resolution: ${dims}${camPart} | Focus: ${focusStatus} | Attempts: ${scanAttempts} | Last: ${lastErrorMsg}` +
+      (detectedValue ? ` | Detected: ${detectedValue} (${elapsedMs} ms)` : "");
+  }
+
+  function getActiveVideoTrack() {
+    if (activeStream && typeof activeStream.getVideoTracks === "function") {
+      const tracks = activeStream.getVideoTracks();
+      if (tracks && tracks.length) return tracks[0];
+    }
+    if (videoEl && videoEl.srcObject && typeof videoEl.srcObject.getVideoTracks === "function") {
+      const tracks = videoEl.srcObject.getVideoTracks();
+      if (tracks && tracks.length) return tracks[0];
+    }
+    return null;
+  }
+
+  function stopStreamTracks(stream) {
+    if (stream && typeof stream.getTracks === "function") {
+      stream.getTracks().forEach((t) => {
+        try { t.stop(); } catch (_) {}
+      });
+    }
+  }
+
+  function scoreRearCamera(label) {
+    const l = (label || "").toLowerCase();
+    let score = 0;
+    if (l.includes("back") || l.includes("rear") || l.includes("environment") || l.includes("world")) score += 100;
+    if (l.includes("camera2 0") || l.includes("camera 0") || l.includes("main")) score += 20;
+    if (l.includes("front") || l.includes("user") || l.includes("selfie")) score -= 100;
+    if (l.includes("ultra") || l.includes("tele") || l.includes("macro") || l.includes("depth") || l.includes("bokeh") || l.includes("ir ")) score -= 15;
+    return score;
+  }
+
+  function pickPreferredRearCamera(devices) {
+    if (!devices || !devices.length) return null;
+    let best = devices[0];
+    let bestScore = scoreRearCamera(best.label);
+    for (let i = 1; i < devices.length; i++) {
+      const s = scoreRearCamera(devices[i].label);
+      if (s > bestScore) {
+        best = devices[i];
+        bestScore = s;
+      }
+    }
+    return best;
+  }
+
+  async function listAvailableCameras() {
+    try {
+      if (typeof ZXingBrowser !== "undefined" && ZXingBrowser.BrowserCodeReader && typeof ZXingBrowser.BrowserCodeReader.listVideoInputDevices === "function") {
+        return await ZXingBrowser.BrowserCodeReader.listVideoInputDevices();
+      }
+      if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+        const all = await navigator.mediaDevices.enumerateDevices();
+        return all.filter((d) => d.kind === "videoinput");
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  async function refreshCameraSelector(activeDeviceId) {
+    const devices = await listAvailableCameras();
+    if (devices.length <= 1) {
+      cameraSelectWrap.style.display = "none";
+      return devices;
+    }
+    ignoreSelectChange = true;
+    cameraSelect.innerHTML = "";
+    const preferred = pickPreferredRearCamera(devices);
+    devices.forEach((d, idx) => {
+      const opt = document.createElement("option");
+      opt.value = d.deviceId;
+      opt.textContent = d.label || `Camera ${idx + 1}`;
+      cameraSelect.appendChild(opt);
+    });
+    const targetId = activeDeviceId && devices.some((d) => d.deviceId === activeDeviceId)
+      ? activeDeviceId
+      : (preferred ? preferred.deviceId : devices[0].deviceId);
+    cameraSelect.value = targetId;
+    selectedDeviceId = targetId;
+    cameraSelectWrap.style.display = "block";
+    ignoreSelectChange = false;
+    return devices;
+  }
+
+  async function openCameraStream(deviceId) {
+    const candidateConstraints = [];
+    if (deviceId) {
+      candidateConstraints.push(
+        { audio: false, video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } },
+        { audio: false, video: { deviceId: { exact: deviceId } } }
+      );
+    }
+    // Always prefer the Android rear camera via exact environment constraint first, then fall back gracefully
+    candidateConstraints.push(
+      { audio: false, video: { facingMode: { exact: "environment" }, width: { min: 640, ideal: 1280, max: 1920 }, height: { min: 480, ideal: 720, max: 1080 } } },
+      { audio: false, video: { facingMode: { exact: "environment" } } },
+      { audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } },
+      { audio: false, video: true }
+    );
+
+    let lastErr = null;
+    for (let i = 0; i < candidateConstraints.length; i++) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(candidateConstraints[i]);
+      } catch (err) {
+        lastErr = err;
+        const name = err && err.name ? err.name : "";
+        // Do not retry if the user explicitly denied permission or the device is busy
+        if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError" || name === "NotReadableError" || name === "TrackStartError") {
+          throw err;
+        }
+        // Retry with looser fallback constraint for OverconstrainedError / NotFoundError / etc.
+        console.warn("[Scanner] Camera constraint fallback from:", candidateConstraints[i], name, err.message || "");
+      }
+    }
+    throw lastErr || new Error("Unable to access any camera.");
+  }
+
+  function waitForVideoReady(video, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+        resolve();
+        return;
+      }
+      let settled = false;
+      const cleanup = () => {
+        clearTimeout(timer);
+        video.removeEventListener("loadedmetadata", check);
+        video.removeEventListener("loadeddata", check);
+        video.removeEventListener("canplay", check);
+        video.removeEventListener("playing", check);
+      };
+      const check = () => {
+        if (!settled && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+          settled = true;
+          cleanup();
+          resolve();
+        }
+      };
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          cleanup();
+          if (video.videoWidth > 0 && video.videoHeight > 0) {
+            resolve();
+          } else {
+            reject(new Error("Timed out waiting for camera video frames."));
+          }
+        }
+      }, timeoutMs || 7000);
+      video.addEventListener("loadedmetadata", check);
+      video.addEventListener("loadeddata", check);
+      video.addEventListener("canplay", check);
+      video.addEventListener("playing", check);
+    });
+  }
+
+  function checkCameraEnvironment() {
+    if (!window.isSecureContext) {
+      return "Camera access is blocked because this page is not served over HTTPS (or localhost). Open StockSphere via your HTTPS tunnel URL, or use manual barcode entry.";
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return "This browser does not support camera access (mediaDevices.getUserMedia unavailable). Use Chrome on Android over HTTPS, or enter the barcode manually.";
+    }
+    return null;
+  }
+
+  function describeCameraError(err) {
+    const name = (err && err.name) ? err.name : "";
+    const msg = (err && err.message) ? err.message : String(err || "Unknown camera error");
+    if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+      return "Camera permission denied. Allow camera access in your browser site settings (tap the lock/settings icon in the address bar) and try again.";
+    }
+    if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+      return "No camera was found on this device. Use manual barcode entry or a USB scanner.";
+    }
+    if (name === "NotReadableError" || name === "TrackStartError") {
+      return "Camera is already in use by another app or tab. Close other camera apps and try again.";
+    }
+    if (name === "OverconstrainedError" || name === "ConstraintNotSatisfiedError") {
+      return `Selected camera could not satisfy requested settings (${msg}). Try choosing another camera.`;
+    }
+    if (name === "SecurityError") {
+      return "Camera access requires a secure HTTPS connection (or localhost).";
+    }
+    return `Camera unavailable (${msg}). Use manual barcode entry.`;
+  }
+
+  async function applyCameraCapabilities() {
+    torchEnabled = false;
+    torchBtn.style.display = "none";
+    torchBtn.textContent = "Flashlight: Off";
+    focusStatus = "default";
+    activeCameraLabel = "";
+
+    const track = getActiveVideoTrack();
+    if (!track) return;
+    activeCameraLabel = track.label || "";
+    if (typeof track.getCapabilities === "function") {
+      try {
+        const caps = track.getCapabilities() || {};
+        if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) {
+          try {
+            await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+            focusStatus = "continuous";
+          } catch (_) {
+            focusStatus = "auto/default";
+          }
+        } else if (Array.isArray(caps.focusMode) && caps.focusMode.length) {
+          focusStatus = caps.focusMode.join(", ");
+        } else {
+          focusStatus = "fixed";
+        }
+        if (caps.torch) {
+          torchBtn.style.display = "inline-block";
+        }
+        console.log("[ZXing] Track capabilities:", caps, "Settings:", track.getSettings ? track.getSettings() : "n/a");
+      } catch (_) {}
+    }
+  }
+
+  async function lookupBarcode(code, detectedPrefix) {
+    code = (code || "").trim();
+    if (!code) { setStatus("Please enter or scan a barcode.", "warning"); return; }
+    if (!isValidBarcode(code)) {
+      setStatus("Invalid barcode format. Use 4–64 alphanumeric characters.", "warning");
+      return;
+    }
+    if (isLookingUp) return;
+    isLookingUp = true;
+    const prefix = detectedPrefix ? `${detectedPrefix} — ` : "";
+    const safeCode = escapeHtml(code);
+    document.getElementById("f_barcode").value = code;
+    if (!document.getElementById("f_product_code").value) {
+      document.getElementById("f_product_code").value = "BC-" + code.slice(-6);
+    }
+    setStatus(`${prefix}Looking up barcode <strong>${safeCode}</strong>...`, "info");
+    try {
+      const res = await fetch(`/api/products/lookup?barcode=${encodeURIComponent(code)}`);
+      const contentType = (res.headers.get("content-type") || "").toLowerCase();
+      if (res.redirected || !contentType.includes("application/json")) {
+        setStatus(`${prefix}Your session may have expired. Please refresh the page and log in again.`, "warning");
+        return;
+      }
+      const data = await res.json();
+      if (data.status === "duplicate") {
+        const p = data.product;
+        setStatus(
+          `${prefix}Duplicate detected for <strong>${safeCode}</strong>: <strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.product_code)}) already exists with stock ${escapeHtml(p.stock_quantity)} ${escapeHtml(p.unit)}. ` +
+          `<a href="/products/${encodeURIComponent(p.id)}">View Product</a> | <a href="/products/${encodeURIComponent(p.id)}/edit">Update Stock</a>`,
+          "warning"
+        );
+        return;
+      }
+      if (data.status === "found") {
+        const p = data.product;
+        if (p.name) document.getElementById("f_name").value = p.name;
+        if (p.brand) document.getElementById("f_brand").value = p.brand;
+        if (p.manufacturer) document.getElementById("f_manufacturer").value = p.manufacturer;
+        if (p.package_size) document.getElementById("f_package_size").value = p.package_size;
+        if (p.description) document.getElementById("f_description").value = p.description;
+        if (p.image_url) document.getElementById("f_image_url").value = p.image_url;
+        if (p.unit) document.getElementById("f_unit").value = p.unit;
+        const sourceLabel = data.source ? ` via ${escapeHtml(data.source)}` : "";
+        setStatus(`${prefix}Product details retrieved${sourceLabel} for <strong>${safeCode}</strong>! Please review and enter pricing, stock, and supplier.`, "success");
+        return;
+      }
+      if (data.status === "unavailable" || data.status === "error") {
+        setStatus(`${prefix}${escapeHtml(data.message || "Lookup service unavailable. Please enter details manually.")}`, "warning");
+        return;
+      }
+      setStatus(`${prefix}${escapeHtml(data.message || "Product not found in barcode database. Please enter details manually.")}`, "info");
+    } catch (err) {
+      setStatus(`${prefix}Lookup service unavailable. Please enter details manually.`, "warning");
+    } finally {
+      isLookingUp = false;
+    }
+  }
+
+  async function stopScanner(silentStatus = false) {
+    scannerSessionId += 1;
+    isStartingScanner = false;
+    if (scanLoopTimer) {
+      clearTimeout(scanLoopTimer);
+      scanLoopTimer = null;
+    }
+    const track = getActiveVideoTrack();
+    if (torchEnabled && track && typeof track.applyConstraints === "function") {
+      try { await track.applyConstraints({ advanced: [{ torch: false }] }); } catch (_) {}
+    }
+    torchEnabled = false;
+    torchBtn.style.display = "none";
+    torchBtn.textContent = "Flashlight: Off";
+    if (activeStream) {
+      stopStreamTracks(activeStream);
+      activeStream = null;
+    }
+    if (videoEl && videoEl.srcObject) {
+      stopStreamTracks(videoEl.srcObject);
+      videoEl.srcObject = null;
+    }
+    if (videoEl) {
+      videoEl.onloadedmetadata = null;
+    }
+    codeReader = null;
+    captureCanvas = null;
+    captureCtx = null;
+    activeCameraLabel = "";
+    readerEl.style.display = "none";
+    startBtn.style.display = "inline-block";
+    stopBtn.style.display = "none";
+    if (!silentStatus) {
+      setStatus("Scanner stopped.", "info");
+    }
+  }
+
+  async function handleDecoded(decodedText, formatName) {
+    if (isHandlingScan) return;
+    isHandlingScan = true;
+    if (scanLoopTimer) {
+      clearTimeout(scanLoopTimer);
+      scanLoopTimer = null;
+    }
+    const elapsedMs = Date.now() - scanStartTime;
+    console.log("[ZXing] DECODED:", formatName, decodedText, `in ${elapsedMs}ms`);
+    updateStats(decodedText, elapsedMs);
+    await stopScanner(true);
+    manualInput.value = decodedText;
+    document.getElementById("f_barcode").value = decodedText;
+    const prefix = `Barcode detected (${escapeHtml(formatName)}): <strong>${escapeHtml(decodedText)}</strong> (${elapsedMs} ms)`;
+    setStatus(`${prefix} — Looking up product...`, "success");
+    await lookupBarcode(decodedText, prefix);
+  }
+
+  function scheduleNextDecode(mySession, delayMs) {
+    if (scanLoopTimer) {
+      clearTimeout(scanLoopTimer);
+      scanLoopTimer = null;
+    }
+    if (mySession !== scannerSessionId || isHandlingScan || !codeReader) return;
+    scanLoopTimer = setTimeout(() => runSingleDecodeTick(mySession), delayMs);
+  }
+
+  function runSingleDecodeTick(mySession) {
+    scanLoopTimer = null;
+    if (mySession !== scannerSessionId || isHandlingScan || !codeReader) return;
+    if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) {
+      scheduleNextDecode(mySession, 120);
+      return;
+    }
+
+    if (!captureCanvas) {
+      captureCanvas = document.createElement("canvas");
+      try {
+        captureCtx = captureCanvas.getContext("2d", { willReadFrequently: true });
+      } catch (_) {
+        captureCtx = captureCanvas.getContext("2d");
+      }
+      if (!captureCtx) {
+        setStatus("Could not initialize frame canvas for barcode decoding. Use manual entry.", "danger");
+        stopScanner(true);
+        return;
+      }
+    }
+
+    if (captureCanvas.width !== videoEl.videoWidth || captureCanvas.height !== videoEl.videoHeight) {
+      captureCanvas.width = videoEl.videoWidth;
+      captureCanvas.height = videoEl.videoHeight;
+    }
+
+    try {
+      captureCtx.drawImage(videoEl, 0, 0, captureCanvas.width, captureCanvas.height);
+      const result = codeReader.decodeFromCanvas(captureCanvas);
+      if (result && typeof result.getText === "function" && result.getText()) {
+        handleDecoded(result.getText(), getFormatName(result));
+        return;
+      }
+    } catch (error) {
+      scanAttempts += 1;
+      const errType = (error && error.constructor && error.constructor.name) ? error.constructor.name : ((error && error.name) || "Error");
+      const errMsg = (error && error.message) ? error.message : "";
+      const isExpectedMiss =
+        errMsg.includes("No MultiFormat Readers") ||
+        errType === "NotFoundException" ||
+        errType === "ChecksumException" ||
+        errType === "FormatException" ||
+        errType === "e";
+      lastErrorMsg = isExpectedMiss ? "No barcode in frame" : `${errType}: ${errMsg}`;
+      if (scanAttempts === 1) {
+        const dims = `${videoEl.videoWidth}×${videoEl.videoHeight}`;
+        const focusNote = focusStatus === "continuous"
+          ? "Autofocus active."
+          : "Hold steady 10–25 cm away in good light.";
+        setStatus(`Scanning... (${dims}) ${focusNote}`, "info");
+        updateStats();
+      } else if (scanAttempts % 10 === 0) {
+        updateStats();
+      }
+      if (!isExpectedMiss) {
+        console.warn("[ZXing] Decode error:", errType, errMsg, error);
+      }
+    }
+
+    scheduleNextDecode(mySession, 120);
+  }
+
+  async function startScanner(deviceIdOverride, forceRestart = false) {
+    const envError = checkCameraEnvironment();
+    if (envError) {
+      setStatus(escapeHtml(envError), "danger");
+      return;
+    }
+    if (typeof ZXingBrowser === "undefined" || !ZXingBrowser.BrowserMultiFormatReader) {
+      setStatus("Scanner library failed to load. Use manual barcode entry.", "danger");
+      return;
+    }
+    if (isStartingScanner && !forceRestart) return;
+
+    await stopScanner(true);
+    isStartingScanner = true;
+    isHandlingScan = false;
+    scanAttempts = 0;
+    lastErrorMsg = "None";
+    focusStatus = "unknown";
+    scanStartTime = Date.now();
+    const mySession = ++scannerSessionId;
+
+    readerEl.style.display = "block";
+    startBtn.style.display = "none";
+    stopBtn.style.display = "inline-block";
+    setStatus("Camera starting...", "info");
+    updateStats();
+
+    let stream = null;
+    try {
+      stream = await openCameraStream(deviceIdOverride || "");
+      if (mySession !== scannerSessionId || isHandlingScan) {
+        stopStreamTracks(stream);
+        return;
+      }
+
+      activeStream = stream;
+      videoEl.setAttribute("autoplay", "true");
+      videoEl.setAttribute("muted", "true");
+      videoEl.setAttribute("playsinline", "true");
+      videoEl.muted = true;
+      videoEl.srcObject = stream;
+
+      try {
+        await videoEl.play();
+      } catch (playErr) {
+        console.warn("[Scanner] video.play() warning:", playErr);
+      }
+
+      await waitForVideoReady(videoEl, 7000);
+      if (mySession !== scannerSessionId || isHandlingScan) {
+        stopStreamTracks(stream);
+        return;
+      }
+
+      await applyCameraCapabilities();
+      const track = getActiveVideoTrack();
+      const activeSettings = (track && typeof track.getSettings === "function") ? track.getSettings() : {};
+      await refreshCameraSelector(activeSettings.deviceId || deviceIdOverride || "");
+
+      codeReader = new ZXingBrowser.BrowserMultiFormatReader(buildHints());
+      isStartingScanner = false;
+
+      const dims = `${videoEl.videoWidth}×${videoEl.videoHeight}`;
+      const focusNote = focusStatus === "continuous"
+        ? "Autofocus active."
+        : "Hold steady 10–25 cm away in good light.";
+      setStatus(`Scanning... (${dims}) ${focusNote}`, "info");
+      updateStats();
+
+      // Single non-overlapping decode loop after video metadata & frames are ready
+      scheduleNextDecode(mySession, 0);
+    } catch (err) {
+      if (stream) {
+        stopStreamTracks(stream);
+      }
+      if (mySession !== scannerSessionId) return;
+      await stopScanner(true);
+      setStatus(escapeHtml(describeCameraError(err)), "danger");
+    }
+  }
+
+  startBtn.addEventListener("click", () => startScanner(selectedDeviceId));
+  stopBtn.addEventListener("click", () => stopScanner(false));
+  window.addEventListener("beforeunload", () => stopScanner(true));
+  window.addEventListener("pagehide", () => stopScanner(true));
+  lookupBtn.addEventListener("click", () => lookupBarcode(manualInput.value));
+
+  cameraSelect.addEventListener("change", () => {
+    if (ignoreSelectChange) return;
+    selectedDeviceId = cameraSelect.value || "";
+    if (activeStream || isStartingScanner) {
+      startScanner(selectedDeviceId, true);
+    }
+  });
+
+  torchBtn.addEventListener("click", async () => {
+    const track = getActiveVideoTrack();
+    if (!track || typeof track.applyConstraints !== "function") return;
+    try {
+      torchEnabled = !torchEnabled;
+      await track.applyConstraints({ advanced: [{ torch: torchEnabled }] });
+      torchBtn.textContent = torchEnabled ? "Flashlight: On" : "Flashlight: Off";
+    } catch (_) {
+      torchEnabled = false;
+      torchBtn.textContent = "Flashlight: Off";
+    }
+  });
+
+  // Manual Enter in barcode input
+  manualInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      lookupBarcode(manualInput.value);
+    }
+  });
+
+  // USB HID keyboard-wedge scanner listener (rapid keystrokes ending with Enter)
+  let hidBuffer = "";
+  let hidLastKeyTime = 0;
+  document.addEventListener("keydown", (e) => {
+    const active = document.activeElement;
+    const isFormField = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT");
+    if (isFormField && active !== manualInput) return;
+    if (active === manualInput) return; // handled by manualInput keydown
+
+    const now = Date.now();
+    if (now - hidLastKeyTime > 80) {
+      hidBuffer = "";
+    }
+    hidLastKeyTime = now;
+
+    if (e.key === "Enter") {
+      if (hidBuffer.length >= 4) {
+        e.preventDefault();
+        const scanned = hidBuffer.trim();
+        hidBuffer = "";
+        manualInput.value = scanned;
+        lookupBarcode(scanned, `USB scan: <strong>${escapeHtml(scanned)}</strong>`);
+      } else {
+        hidBuffer = "";
+      }
+      return;
+    }
+
+    if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      hidBuffer += e.key;
+    }
+  });
+
+  if (inspectFrameBtn && lastFrameCanvas) {
+    inspectFrameBtn.addEventListener("click", () => {
+      if (!videoEl || !videoEl.videoWidth || videoEl.readyState < 2) {
+        setStatus("Start the camera first to inspect a frame.", "warning");
+        return;
+      }
+      lastFrameCanvas.width = videoEl.videoWidth;
+      lastFrameCanvas.height = videoEl.videoHeight;
+      lastFrameCanvas.getContext("2d").drawImage(videoEl, 0, 0, lastFrameCanvas.width, lastFrameCanvas.height);
+      lastFrameCanvas.style.display = "block";
+      console.log("[ZXing] Captured frame for inspection:", lastFrameCanvas.width, "x", lastFrameCanvas.height);
+      if (typeof ZXingBrowser !== "undefined" && ZXingBrowser.BrowserMultiFormatReader) {
+        try {
+          const frameReader = new ZXingBrowser.BrowserMultiFormatReader(buildHints());
+          const res = frameReader.decodeFromCanvas(lastFrameCanvas);
+          console.log("[ZXing] Frame decode SUCCESS:", res.getText());
+          setStatus(`Frame (${lastFrameCanvas.width}×${lastFrameCanvas.height}) DECODED (${escapeHtml(getFormatName(res))}): <strong>${escapeHtml(res.getText())}</strong>`, "success");
+        } catch (err) {
+          console.warn("[ZXing] Frame decode FAIL:", err);
+          setStatus(`Frame (${lastFrameCanvas.width}×${lastFrameCanvas.height}) decode failed: ${escapeHtml(err && err.message ? err.message : err)}`, "warning");
+        }
+      }
+    });
+  }
+
+  const scanPackageBtn = document.getElementById("scanPackageBtn");
+  const ocrImageInput = document.getElementById("ocrImageInput");
+  const ocrStatusEl = document.getElementById("ocrStatus");
+  if (scanPackageBtn && ocrImageInput) {
+    scanPackageBtn.addEventListener("click", () => ocrImageInput.click());
+    ocrImageInput.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (typeof Tesseract === "undefined") {
+        ocrStatusEl.innerHTML = '<div class="flash danger">OCR library failed to load. Enter package details manually.</div>';
+        return;
+      }
+      ocrStatusEl.innerHTML = '<div class="flash info">Reading package label with OCR... Please wait.</div>';
+      try {
+        const { data: { text } } = await Tesseract.recognize(file, "eng");
+        const cleanText = (text || "").trim();
+        if (!cleanText) {
+          ocrStatusEl.innerHTML = '<div class="flash warning">No readable text detected in this photo. Retake in bright, sharp light or enter details manually.</div>';
+          return;
+        }
+        const res = await fetch("/api/products/parse-ocr", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: cleanText })
+        });
+        const ct = (res.headers.get("content-type") || "").toLowerCase();
+        if (res.redirected || !ct.includes("application/json")) {
+          ocrStatusEl.innerHTML = '<div class="flash warning">Your session may have expired. Please log in again.</div>';
+          return;
+        }
+        const payload = await res.json();
+        if (!res.ok || payload.status !== "ok") {
+          ocrStatusEl.innerHTML = `<div class="flash warning">${escapeHtml(payload.message || "Could not extract package details.")}</div>`;
+          return;
+        }
+        const ex = payload.extracted || {};
+        const fieldMap = [
+          { key: "manufacturing_date", id: "f_manufacturing_date", label: "MFG Date" },
+          { key: "expiry_date", id: "f_expiry_date", label: "Expiry Date" },
+          { key: "batch_number", id: "f_batch_number", label: "Batch No" },
+          { key: "mrp", id: "f_mrp", label: "MRP" },
+          { key: "package_size", id: "f_package_size", label: "Package Size" }
+        ];
+        const filled = [];
+        const keptExisting = [];
+        const uncertainList = Array.isArray(ex.needs_verification) ? ex.needs_verification : [];
+
+        for (const f of fieldMap) {
+          const val = ex[f.key];
+          if (val === null || val === undefined || String(val).trim() === "") continue;
+          const el = document.getElementById(f.id);
+          if (!el) continue;
+          const formatted = String(val).trim();
+          // Do not overwrite values the user already entered
+          if (el.value && el.value.trim() !== "") {
+            keptExisting.push(`${f.label} (${escapeHtml(formatted)})`);
+            continue;
+          }
+          el.value = formatted;
+          const flag = uncertainList.includes(f.key) ? " [Please verify]" : "";
+          filled.push(`<strong>${f.label}:</strong> ${escapeHtml(formatted)}${flag}`);
+        }
+
+        if (!filled.length && !keptExisting.length) {
+          const preview = cleanText.slice(0, 180);
+          ocrStatusEl.innerHTML =
+            `<div class="flash warning">No package fields could be matched from the label text. Try a closer, sharper photo or enter details manually.` +
+            `<div style="margin-top:0.35rem; font-size:0.8rem; color:#475569;">OCR read: <code>${escapeHtml(preview)}</code></div></div>`;
+          return;
+        }
+
+        let summaryHtml = "";
+        if (filled.length) {
+          summaryHtml += `Extracted &amp; populated: ${filled.join(" &bull; ")}.`;
+        }
+        if (keptExisting.length) {
+          summaryHtml += `${summaryHtml ? " " : ""}Skipped (already filled): ${keptExisting.join(", ")}.`;
+        }
+        const cls = uncertainList.length ? "warning" : "success";
+        ocrStatusEl.innerHTML = `<div class="flash ${cls}">${summaryHtml} Please verify all fields before saving.</div>`;
+      } catch (err) {
+        ocrStatusEl.innerHTML = '<div class="flash warning">OCR failed on this image. Please enter package details manually.</div>';
+      } finally {
+        ocrImageInput.value = "";
+      }
+    });
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}
