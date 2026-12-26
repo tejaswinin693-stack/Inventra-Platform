@@ -191,8 +191,7 @@ def init_db():
             image_url TEXT,
             is_active BOOLEAN NOT NULL DEFAULT {bool_true},
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            UNIQUE(shop_id, product_code)
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
         """,
         f"""
@@ -241,6 +240,13 @@ def init_db():
         "CREATE INDEX IF NOT EXISTS idx_products_shop ON products(shop_id);",
         "CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(shop_id, barcode);",
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_products_qr_code ON products(qr_code);",
+        (
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_products_active_code "
+            "ON products(shop_id, product_code) WHERE is_active = TRUE;"
+            if db.pg
+            else "CREATE UNIQUE INDEX IF NOT EXISTS uq_products_active_code "
+            "ON products(shop_id, product_code) WHERE is_active = 1;"
+        ),
         "CREATE INDEX IF NOT EXISTS idx_categories_shop ON categories(shop_id);",
         "CREATE INDEX IF NOT EXISTS idx_suppliers_shop ON suppliers(shop_id);",
         "CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(shop_id, product_id, created_at);",
@@ -276,6 +282,71 @@ def init_db():
             ):
                 if col not in shop_cols:
                     db.execute(f"ALTER TABLE shops ADD COLUMN {col} {col_type}")
+
+            # Replace unconditional UNIQUE(shop_id, product_code) with partial unique index for active rows
+            tbl_row = db.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'products'"
+            ).fetchone()
+            tbl_sql = (tbl_row[0] if tbl_row else "") or ""
+            import re
+            if re.search(r"UNIQUE\s*\(\s*shop_id\s*,\s*product_code\s*\)", tbl_sql, re.IGNORECASE):
+                db.conn.commit()
+                db.execute("PRAGMA foreign_keys = OFF;")
+                try:
+                    db.execute("BEGIN TRANSACTION;")
+                    db.execute(
+                        f"""
+                        CREATE TABLE products_new (
+                            id {pk},
+                            shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+                            product_code TEXT NOT NULL,
+                            barcode TEXT,
+                            qr_code TEXT,
+                            name TEXT NOT NULL,
+                            brand TEXT,
+                            manufacturer TEXT,
+                            package_size TEXT,
+                            description TEXT,
+                            category TEXT NOT NULL DEFAULT 'General Retail',
+                            price {real_type} NOT NULL CHECK(price >= 0),
+                            cost_price {real_type} DEFAULT 0 CHECK(cost_price >= 0),
+                            stock_quantity {real_type} NOT NULL DEFAULT 0 CHECK(stock_quantity >= 0),
+                            unit TEXT NOT NULL DEFAULT 'Piece',
+                            low_stock_threshold {real_type} NOT NULL DEFAULT 5 CHECK(low_stock_threshold >= 0),
+                            expiry_date TEXT,
+                            manufacturing_date TEXT,
+                            batch_number TEXT,
+                            mrp {real_type},
+                            supplier_id INTEGER REFERENCES suppliers(id) ON DELETE SET NULL,
+                            image_url TEXT,
+                            is_active BOOLEAN NOT NULL DEFAULT {bool_true},
+                            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                        );
+                        """
+                    )
+                    cols = (
+                        "id, shop_id, product_code, barcode, qr_code, name, brand, manufacturer, "
+                        "package_size, description, category, price, cost_price, stock_quantity, "
+                        "unit, low_stock_threshold, expiry_date, manufacturing_date, batch_number, "
+                        "mrp, supplier_id, image_url, is_active, created_at, updated_at"
+                    )
+                    db.execute(f"INSERT INTO products_new ({cols}) SELECT {cols} FROM products;")
+                    db.execute("DROP TABLE products;")
+                    db.execute("ALTER TABLE products_new RENAME TO products;")
+                    db.execute("CREATE INDEX IF NOT EXISTS idx_products_shop ON products(shop_id);")
+                    db.execute("CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(shop_id, barcode);")
+                    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_products_qr_code ON products(qr_code);")
+                    db.execute(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS uq_products_active_code "
+                        "ON products(shop_id, product_code) WHERE is_active = 1;"
+                    )
+                    db.conn.commit()
+                except Exception:
+                    db.conn.rollback()
+                    raise
+                finally:
+                    db.execute("PRAGMA foreign_keys = ON;")
         else:
             for col, col_type in (
                 ("manufacturing_date", "TEXT"),
@@ -294,6 +365,49 @@ def init_db():
                 ("logo_path", "TEXT"),
             ):
                 db.execute(f"ALTER TABLE shops ADD COLUMN IF NOT EXISTS {col} {col_type}")
+
+            # Protect PostgreSQL constraint/index migration with a fixed advisory lock
+            # on the same connection so concurrent startups cannot race.
+            advisory_lock_key = 842917365
+            db.execute("SELECT pg_advisory_lock(?);", (advisory_lock_key,))
+            try:
+                # Drop unconditional UNIQUE(shop_id, product_code) constraint in the active schema if present,
+                # then ensure the partial unique index for active products exists.
+                constraints = db.fetchall(
+                    """
+                    SELECT c.conname
+                    FROM pg_constraint c
+                    JOIN pg_class t ON c.conrelid = t.oid
+                    JOIN pg_namespace n ON t.relnamespace = n.oid
+                    WHERE n.nspname = current_schema()
+                      AND t.relname = 'products'
+                      AND c.contype = 'u'
+                      AND (
+                          SELECT array_agg(a.attname::text ORDER BY a.attname::text)
+                          FROM unnest(c.conkey) AS k
+                          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k
+                      ) = ARRAY['product_code', 'shop_id']
+                    """
+                )
+                for row in constraints:
+                    conname = row["conname"].replace('"', '""')
+                    db.execute(f'ALTER TABLE products DROP CONSTRAINT IF EXISTS "{conname}";')
+                db.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_products_active_code "
+                    "ON products(shop_id, product_code) WHERE is_active = TRUE;"
+                )
+            except Exception:
+                # Roll back first so the connection is not left in an aborted
+                # transaction state before attempting pg_advisory_unlock().
+                db.rollback()
+                raise
+            finally:
+                try:
+                    db.execute("SELECT pg_advisory_unlock(?);", (advisory_lock_key,))
+                except Exception:
+                    # Do not mask the original migration exception; closing the
+                    # connection in the outer finally block also releases session locks.
+                    pass
 
         # Backfill unique QR identifiers for any existing products missing one
         missing_qr = db.fetchall(

@@ -22,7 +22,7 @@ def login_required(view_func):
     @wraps(view_func)
     def wrapped_view(*args, **kwargs):
         if "user_id" not in session or "shop_id" not in session:
-            flash("Please log in to access StockSphere.", "warning")
+            flash("Please log in to access Inventra – Unified Business Management.", "warning")
             return redirect(url_for("auth.login"))
         return view_func(*args, **kwargs)
 
@@ -36,7 +36,7 @@ def role_required(*allowed_roles):
         @wraps(view_func)
         def wrapped_view(*args, **kwargs):
             if "user_id" not in session or "shop_id" not in session:
-                flash("Please log in to access StockSphere.", "warning")
+                flash("Please log in to access Inventra – Unified Business Management.", "warning")
                 return redirect(url_for("auth.login"))
             if session.get("role") not in allowed_roles:
                 flash("You do not have permission to access that section.", "danger")

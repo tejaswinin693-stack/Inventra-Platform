@@ -1,9 +1,19 @@
 from datetime import date, timedelta
+import logging
 import math
 import re
+import sqlite3
 import time
 from urllib.parse import quote
 import requests
+
+try:
+    import psycopg2
+    _INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg2.IntegrityError)
+except ImportError:
+    _INTEGRITY_ERRORS = (sqlite3.IntegrityError,)
+
+logger = logging.getLogger(__name__)
 from flask import (
     Blueprint,
     flash,
@@ -206,6 +216,23 @@ def add_product():
                     if not sup:
                         data["supplier_id"] = None
 
+                dup_code = db.fetchone(
+                    "SELECT id, name FROM products WHERE shop_id = ? AND product_code = ? AND is_active = ?",
+                    (shop_id, data["product_code"], True),
+                )
+                if dup_code:
+                    flash(
+                        f"Product code '{data['product_code']}' is already used by active product '{dup_code['name']}'.",
+                        "danger",
+                    )
+                    return render_template(
+                        "product_form.html",
+                        product=None,
+                        categories=categories,
+                        suppliers=suppliers,
+                        units=Config.MEASUREMENT_UNITS,
+                    )
+
                 if data["barcode"]:
                     dup = db.fetchone(
                         "SELECT id, name FROM products WHERE shop_id = ? AND barcode = ? AND is_active = ?",
@@ -238,9 +265,14 @@ def add_product():
                 return redirect(url_for("products.list_products"))
             except ValueError as ve:
                 flash(str(ve), "danger")
-            except Exception as exc:
+            except _INTEGRITY_ERRORS:
                 db.rollback()
-                flash(f"Could not add product (duplicate code?): {exc}", "danger")
+                logger.exception("IntegrityError while adding product (shop_id=%s, code=%s)", shop_id, request.form.get("product_code"))
+                flash("Could not add product. An active product with this code already exists in your shop.", "danger")
+            except Exception:
+                db.rollback()
+                logger.exception("Unexpected error while adding product (shop_id=%s)", shop_id)
+                flash("Could not add product due to an unexpected error. Please try again.", "danger")
     finally:
         db.close()
 
@@ -322,6 +354,23 @@ def edit_product(product_id):
                     if not sup:
                         data["supplier_id"] = None
 
+                dup_code = db.fetchone(
+                    "SELECT id, name FROM products WHERE shop_id = ? AND product_code = ? AND is_active = ? AND id != ?",
+                    (shop_id, data["product_code"], True, product_id),
+                )
+                if dup_code:
+                    flash(
+                        f"Product code '{data['product_code']}' is already used by active product '{dup_code['name']}'.",
+                        "danger",
+                    )
+                    return render_template(
+                        "product_form.html",
+                        product=product,
+                        categories=categories,
+                        suppliers=suppliers,
+                        units=Config.MEASUREMENT_UNITS,
+                    )
+
                 db.execute(
                     """
                     UPDATE products
@@ -346,9 +395,14 @@ def edit_product(product_id):
                 return redirect(url_for("products.product_detail", product_id=product_id))
             except ValueError as ve:
                 flash(str(ve), "danger")
-            except Exception as exc:
+            except _INTEGRITY_ERRORS:
                 db.rollback()
-                flash(f"Could not update product: {exc}", "danger")
+                logger.exception("IntegrityError while updating product (shop_id=%s, product_id=%s)", shop_id, product_id)
+                flash("Could not update product. An active product with this code already exists in your shop.", "danger")
+            except Exception:
+                db.rollback()
+                logger.exception("Unexpected error while updating product (shop_id=%s, product_id=%s)", shop_id, product_id)
+                flash("Could not update product due to an unexpected error. Please try again.", "danger")
     finally:
         db.close()
 

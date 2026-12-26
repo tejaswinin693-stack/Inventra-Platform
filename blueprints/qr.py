@@ -83,7 +83,7 @@ def _resolve_qr(raw_code: str, shop_id: int):
     """
     token = _extract_qr_token(raw_code)
     if not token or not QR_TOKEN_RE.match(token):
-        return "invalid", None, "Invalid or unrecognized StockSphere QR code."
+        return "invalid", None, "Invalid or unrecognized Inventra QR code."
 
     db = get_db()
     try:
@@ -146,7 +146,7 @@ def download_product_qr(product_id):
         buf,
         mimetype="image/png",
         as_attachment=True,
-        download_name=f"StockSphere-QR-{safe_code}.png",
+        download_name=f"Inventra-QR-{safe_code}.png",
     )
 
 
@@ -170,7 +170,7 @@ def print_product_qr(product_id):
     return render_template(
         "qr_print.html",
         product=product,
-        shop_name=session.get("shop_name", "StockSphere"),
+        shop_name=session.get("shop_name", "Inventra – Unified Business Management"),
     )
 
 

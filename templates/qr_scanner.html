@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}QR Scanner — StockSphere{% endblock %}
+{% block title %}QR Scanner — Inventra – Unified Business Management{% endblock %}
 {% block content %}
 <style>
   .qr-card { max-width: 640px; margin: 0 auto 1rem; }
@@ -62,14 +62,14 @@
 <div class="page-header">
   <div>
     <h1>Internal QR Scanner</h1>
-    <p>Scan a StockSphere product label to open its details and update stock</p>
+    <p>Scan an Inventra product label to open its details and update stock</p>
   </div>
   <a class="btn btn-secondary" href="{{ url_for('products.list_products') }}">← Back to Products</a>
 </div>
 
 <div class="card qr-card" style="max-width:700px; margin:0;">
   <div class="row-flex">
-    <h3 class="card-title">Scan StockSphere QR Code</h3>
+    <h3 class="card-title">Scan Inventra QR Code</h3>
     <div class="qr-actions">
       <button type="button" id="qrStartBtn" class="btn">Start QR Scanner</button>
       <button type="button" id="qrTorchBtn" class="btn btn-secondary" style="display:none;">Flashlight: Off</button>
@@ -77,7 +77,7 @@
     </div>
   </div>
   <p style="margin:0.5rem 0; color:#475569; font-size:0.9rem;">
-    Point your rear camera at a StockSphere product QR label to open its details and update stock. Camera access requires HTTPS (or localhost).
+    Point your rear camera at an Inventra product QR label to open its details and update stock. Camera access requires HTTPS (or localhost).
   </p>
   <div id="qrCameraWrap" class="camera-select-wrap">
     <label for="qrCameraSelect">Camera</label>
@@ -87,7 +87,7 @@
     <video id="qrVideo" autoplay playsinline muted></video>
     <div class="qr-overlay" aria-hidden="true">
       <div class="qr-frame"></div>
-      <div class="qr-guide">Center StockSphere QR code</div>
+      <div class="qr-guide">Center Inventra QR code</div>
     </div>
   </div>
   <div id="qrStatus" style="margin-top:0.75rem;"></div>
@@ -197,7 +197,7 @@
   async function resolveQrCode(rawValue) {
     const token = extractToken(rawValue);
     if (!token) {
-      setStatus("Please scan or enter a StockSphere QR code.", "warning");
+      setStatus("Please scan or enter an Inventra QR code.", "warning");
       return;
     }
     if (isResolving) return;

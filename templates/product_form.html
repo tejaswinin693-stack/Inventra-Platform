@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Edit' if product else 'Add' }} Product — StockSphere{% endblock %}
+{% block title %}{{ 'Edit' if product else 'Add' }} Product — Inventra – Unified Business Management{% endblock %}
 {% block content %}
 {% if not product %}
 <style>
@@ -521,7 +521,7 @@
 
   function checkCameraEnvironment() {
     if (!window.isSecureContext) {
-      return "Camera access is blocked because this page is not served over HTTPS (or localhost). Open StockSphere via your HTTPS tunnel URL, or use manual barcode entry.";
+      return "Camera access is blocked because this page is not served over HTTPS (or localhost). Open Inventra via your HTTPS tunnel URL, or use manual barcode entry.";
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       return "This browser does not support camera access (mediaDevices.getUserMedia unavailable). Use Chrome on Android over HTTPS, or enter the barcode manually.";
