@@ -17,46 +17,141 @@
     </div>
     <h2 style="margin:0 0 0.25rem; font-size:1.45rem;">Register your shop</h2>
     <p class="text-sm text-muted" style="margin:0 0 1.35rem;">Get your isolated inventory workspace, POS billing, and QR scanner ready in seconds.</p>
-    <form method="POST">
+    {% set errs = errors if errors is defined and errors else {} %}
+    {% set fd = form_data if form_data is defined and form_data else {} %}
+    <form method="POST" id="registerForm" novalidate>
       <div class="form-grid">
         <div class="full">
           <label for="r_shop_name">Shop Name *</label>
-          <input type="text" id="r_shop_name" name="shop_name" placeholder="e.g., Green Valley Supermart" required />
+          <input type="text" id="r_shop_name" name="shop_name" value="{{ fd.get('shop_name', '') }}" placeholder="e.g., Green Valley Supermart" required />
+          <small class="field-error" id="r-err-shop_name" style="color:#dc2626; display:{{ 'block' if errs.get('shop_name') else 'none' }}; margin-top:4px;">{{ errs.get('shop_name', '') }}</small>
         </div>
         <div>
           <label for="r_shop_type">Retail Category *</label>
           <select id="r_shop_type" name="shop_type">
             {% for cat in categories %}
-              <option value="{{ cat }}">{{ cat }}</option>
+              <option value="{{ cat }}" {% if fd.get('shop_type') == cat %}selected{% endif %}>{{ cat }}</option>
             {% endfor %}
           </select>
         </div>
         <div>
           <label for="r_owner_name">Owner Full Name *</label>
-          <input type="text" id="r_owner_name" name="owner_name" placeholder="Full name" required />
+          <input type="text" id="r_owner_name" name="owner_name" value="{{ fd.get('owner_name', '') }}" placeholder="Full name" required />
+          <small class="field-error" id="r-err-owner_name" style="color:#dc2626; display:{{ 'block' if errs.get('owner_name') else 'none' }}; margin-top:4px;">{{ errs.get('owner_name', '') }}</small>
         </div>
         <div>
           <label for="r_email">Email *</label>
-          <input type="email" id="r_email" name="email" placeholder="owner@shop.com" required />
+          <input type="email" id="r_email" name="email" value="{{ fd.get('email', '') }}" placeholder="owner@shop.com" required />
+          <small class="field-error" id="r-err-email" style="color:#dc2626; display:{{ 'block' if errs.get('email') else 'none' }}; margin-top:4px;">{{ errs.get('email', '') }}</small>
         </div>
         <div>
-          <label for="r_phone">Phone</label>
-          <input type="text" id="r_phone" name="phone" placeholder="+91 98765 43210" />
+          <label for="r_phone">Phone *</label>
+          <input type="tel" id="r_phone" name="phone" value="{{ fd.get('phone', '') }}" placeholder="9876543210" inputmode="numeric" required />
+          <small class="field-error" id="r-err-phone" style="color:#dc2626; display:{{ 'block' if errs.get('phone') else 'none' }}; margin-top:4px;">{{ errs.get('phone', '') }}</small>
         </div>
         <div>
           <label for="r_username">Admin Username *</label>
-          <input type="text" id="r_username" name="username" placeholder="username" required />
+          <input type="text" id="r_username" name="username" value="{{ fd.get('username', '') }}" placeholder="username" required />
+          <small class="field-error" id="r-err-username" style="color:#dc2626; display:{{ 'block' if errs.get('username') else 'none' }}; margin-top:4px;">{{ errs.get('username', '') }}</small>
         </div>
         <div>
           <label for="r_password">Password (min 6 chars) *</label>
           <input type="password" id="r_password" name="password" minlength="6" placeholder="••••••••" required />
+          <small class="field-error" id="r-err-password" style="color:#dc2626; display:{{ 'block' if errs.get('password') else 'none' }}; margin-top:4px;">{{ errs.get('password', '') }}</small>
         </div>
       </div>
-      <button class="btn btn-lg" style="width:100%;" type="submit">Create Shop Account</button>
+      <button class="btn btn-lg" id="registerSubmitBtn" style="width:100%;" type="submit">Create Shop Account</button>
     </form>
     <p class="text-sm text-muted" style="text-align:center; margin:1.25rem 0 0;">
       Already have an account? <a href="{{ url_for('auth.login') }}"><strong>Log in</strong></a>
     </p>
   </div>
 </div>
+
+<script>
+(function () {
+  const form = document.getElementById("registerForm");
+  if (!form) return;
+
+  const shopEl = document.getElementById("r_shop_name");
+  const ownerEl = document.getElementById("r_owner_name");
+  const emailEl = document.getElementById("r_email");
+  const phoneEl = document.getElementById("r_phone");
+  const userEl = document.getElementById("r_username");
+  const passEl = document.getElementById("r_password");
+  const submitBtn = document.getElementById("registerSubmitBtn");
+
+  const shopRe = /^[A-Za-z0-9\s\-&'.]+$/;
+  const ownerRe = /^[A-Za-z][A-Za-z\s\-']*$/;
+  const phoneRe = /^\d{10}$/;
+  const emailRe = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/;
+
+  function setErr(key, msg) {
+    const el = document.getElementById("r-err-" + key);
+    if (!el) return;
+    el.textContent = msg || "";
+    el.style.display = msg ? "block" : "none";
+  }
+
+  function vShop() {
+    const v = shopEl.value.trim();
+    if (!v) { setErr("shop_name", "Shop name is required."); return false; }
+    if (!/[A-Za-z]/.test(v) || !shopRe.test(v)) {
+      setErr("shop_name", "Please enter a valid shop name containing letters (numbers, spaces, hyphens, &, ', and . allowed).");
+      return false;
+    }
+    setErr("shop_name", ""); return true;
+  }
+  function vOwner() {
+    const v = ownerEl.value.trim();
+    if (!v) { setErr("owner_name", "Owner full name is required."); return false; }
+    if (!ownerRe.test(v)) {
+      setErr("owner_name", "Please enter a valid owner name (letters, spaces, hyphens, and apostrophes only).");
+      return false;
+    }
+    setErr("owner_name", ""); return true;
+  }
+  function vEmail() {
+    const v = emailEl.value.trim();
+    if (!v || !emailRe.test(v)) { setErr("email", "Please enter a valid email address."); return false; }
+    setErr("email", ""); return true;
+  }
+  function vPhone() {
+    const v = phoneEl.value.trim();
+    if (!v || !phoneRe.test(v)) { setErr("phone", "Please enter a valid 10-digit phone number."); return false; }
+    setErr("phone", ""); return true;
+  }
+  function vUser() {
+    const v = userEl.value.trim();
+    if (!v) { setErr("username", "Admin username is required."); return false; }
+    setErr("username", ""); return true;
+  }
+  function vPass() {
+    if (!passEl.value || passEl.value.length < 6) {
+      setErr("password", "Password must be at least 6 characters.");
+      return false;
+    }
+    setErr("password", ""); return true;
+  }
+
+  shopEl.addEventListener("blur", vShop);
+  ownerEl.addEventListener("blur", vOwner);
+  emailEl.addEventListener("blur", vEmail);
+  phoneEl.addEventListener("blur", vPhone);
+  userEl.addEventListener("blur", vUser);
+  passEl.addEventListener("blur", vPass);
+
+  let submitting = false;
+  form.addEventListener("submit", function (e) {
+    if (submitting) { e.preventDefault(); return; }
+    const ok = [vShop(), vOwner(), vEmail(), vPhone(), vUser(), vPass()].every(Boolean);
+    if (!ok) { e.preventDefault(); return; }
+    submitting = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Creating Account...";
+    }
+  });
+})();
+</script>
 {% endblock %}

@@ -1,4 +1,5 @@
 from functools import wraps
+import re
 from flask import (
     Blueprint,
     flash,
@@ -14,6 +15,11 @@ from config import Config
 from database import get_db, seed_default_categories
 
 auth_bp = Blueprint("auth", __name__)
+
+SHOP_NAME_RE = re.compile(r"^[A-Za-z0-9\s\-&'.]+$")
+OWNER_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z\s\-']*$")
+PHONE_10_RE = re.compile(r"^\d{10}$")
+EMAIL_SYNTAX_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 
 
 def login_required(view_func):
@@ -71,13 +77,47 @@ def register():
         username = request.form.get("username", "").strip().lower()
         password = request.form.get("password", "")
 
-        if not all([shop_name, owner_name, email, username, password]):
-            flash("All required fields must be filled.", "danger")
-            return render_template("register.html", categories=Config.RETAIL_CATEGORIES)
+        form_data = {
+            "shop_name": shop_name,
+            "shop_type": shop_type,
+            "owner_name": owner_name,
+            "email": email,
+            "phone": phone,
+            "username": username,
+        }
+        errors = {}
 
-        if len(password) < 6:
-            flash("Password must be at least 6 characters.", "danger")
-            return render_template("register.html", categories=Config.RETAIL_CATEGORIES)
+        if not shop_name:
+            errors["shop_name"] = "Shop name is required."
+        elif not re.search(r"[A-Za-z]", shop_name) or not SHOP_NAME_RE.match(shop_name):
+            errors["shop_name"] = "Please enter a valid shop name containing letters (numbers, spaces, hyphens, &, ', and . allowed)."
+
+        if not owner_name:
+            errors["owner_name"] = "Owner full name is required."
+        elif not OWNER_NAME_RE.match(owner_name):
+            errors["owner_name"] = "Please enter a valid owner name (letters, spaces, hyphens, and apostrophes only)."
+
+        if not email or not EMAIL_SYNTAX_RE.match(email):
+            errors["email"] = "Please enter a valid email address."
+
+        if not phone or not PHONE_10_RE.match(phone):
+            errors["phone"] = "Please enter a valid 10-digit phone number."
+
+        if not username:
+            errors["username"] = "Admin username is required."
+
+        if not password or len(password) < 6:
+            errors["password"] = "Password must be at least 6 characters."
+
+        if errors:
+            for msg in errors.values():
+                flash(msg, "danger")
+            return render_template(
+                "register.html",
+                categories=Config.RETAIL_CATEGORIES,
+                errors=errors,
+                form_data=form_data,
+            ), 400
 
         db = get_db()
         try:

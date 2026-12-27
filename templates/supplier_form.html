@@ -77,7 +77,7 @@
       </div>
     </div>
     <div class="form-actions">
-      <button class="btn" type="submit">{{ 'Save Changes' if supplier else 'Create Supplier' }}</button>
+      <button class="btn" id="supplierSubmitBtn" type="submit">{{ 'Save Changes' if supplier else 'Create Supplier' }}</button>
       <a class="btn btn-secondary" href="{{ url_for('suppliers.list_suppliers') }}">Cancel</a>
     </div>
   </form>
@@ -92,6 +92,7 @@
   const contactEl = document.getElementById("contactPerson");
   const phoneEl = document.getElementById("supplierPhone");
   const emailEl = document.getElementById("supplierEmail");
+  const submitBtn = document.getElementById("supplierSubmitBtn");
 
   const nameRe = /^[A-Za-z][A-Za-z\s\-&]*$/;
   const contactRe = /^[A-Za-z][A-Za-z\s\-']*$/;
@@ -105,82 +106,79 @@
     el.style.display = msg ? "block" : "none";
   }
 
-  // Prevent invalid characters from being entered or pasted into phone field
-  phoneEl.addEventListener("input", function () {
-    const cleaned = this.value.replace(/\D/g, "").slice(0, 10);
-    if (this.value !== cleaned) {
-      this.value = cleaned;
-    }
-    if (cleaned.length === 10) setError("phone", "");
-  });
-
-  // Strip disallowed characters on input/paste in name fields
-  nameEl.addEventListener("input", function () {
-    const cleaned = this.value.replace(/[^A-Za-z\s\-&]/g, "");
-    if (this.value !== cleaned) this.value = cleaned;
-    if (nameRe.test(cleaned.trim())) setError("name", "");
-  });
-
-  contactEl.addEventListener("input", function () {
-    const cleaned = this.value.replace(/[^A-Za-z\s\-']/g, "");
-    if (this.value !== cleaned) this.value = cleaned;
-    if (contactRe.test(cleaned.trim())) setError("contact_person", "");
-  });
-
-  emailEl.addEventListener("blur", function () {
-    this.value = this.value.trim();
-    if (emailRe.test(this.value)) setError("email", "");
-  });
-
-  form.addEventListener("submit", function (e) {
-    const nameVal = nameEl.value.trim();
-    const contactVal = contactEl.value.trim();
-    const phoneVal = phoneEl.value.trim();
-    const emailVal = emailEl.value.trim();
-
-    nameEl.value = nameVal;
-    contactEl.value = contactVal;
-    phoneEl.value = phoneVal;
-    emailEl.value = emailVal;
-
-    let valid = true;
-
-    if (!nameVal) {
+  function validateName() {
+    const val = nameEl.value.trim();
+    if (!val) {
       setError("name", "Supplier name is required.");
-      valid = false;
-    } else if (!nameRe.test(nameVal)) {
+      return false;
+    }
+    if (!nameRe.test(val)) {
       setError("name", "Please enter a valid supplier name (letters, spaces, hyphens, and & only).");
-      valid = false;
-    } else {
-      setError("name", "");
+      return false;
     }
+    setError("name", "");
+    return true;
+  }
 
-    if (!contactVal) {
+  function validateContact() {
+    const val = contactEl.value.trim();
+    if (!val) {
       setError("contact_person", "Contact person name is required.");
-      valid = false;
-    } else if (!contactRe.test(contactVal)) {
+      return false;
+    }
+    if (!contactRe.test(val)) {
       setError("contact_person", "Please enter a valid contact person name (letters, spaces, hyphens, and apostrophes only).");
-      valid = false;
-    } else {
-      setError("contact_person", "");
+      return false;
     }
+    setError("contact_person", "");
+    return true;
+  }
 
-    if (!phoneRe.test(phoneVal)) {
+  function validatePhone() {
+    const val = phoneEl.value.trim();
+    if (!val || !phoneRe.test(val)) {
       setError("phone", "Please enter a valid 10-digit phone number.");
-      valid = false;
-    } else {
-      setError("phone", "");
+      return false;
     }
+    setError("phone", "");
+    return true;
+  }
 
-    if (!emailRe.test(emailVal)) {
+  function validateEmail() {
+    const val = emailEl.value.trim();
+    if (!val || !emailRe.test(val)) {
       setError("email", "Please enter a valid email address.");
-      valid = false;
-    } else {
-      setError("email", "");
+      return false;
     }
+    setError("email", "");
+    return true;
+  }
 
-    if (!valid) {
+  // Validate on blur without modifying or blocking user input
+  nameEl.addEventListener("blur", validateName);
+  contactEl.addEventListener("blur", validateContact);
+  phoneEl.addEventListener("blur", validatePhone);
+  emailEl.addEventListener("blur", validateEmail);
+
+  let isSubmitting = false;
+  form.addEventListener("submit", function (e) {
+    if (isSubmitting) {
       e.preventDefault();
+      return;
+    }
+    const okName = validateName();
+    const okContact = validateContact();
+    const okPhone = validatePhone();
+    const okEmail = validateEmail();
+
+    if (!(okName && okContact && okPhone && okEmail)) {
+      e.preventDefault();
+      return;
+    }
+    isSubmitting = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Saving...";
     }
   });
 })();
