@@ -10,31 +10,70 @@
 </div>
 
 <div class="card" style="max-width:680px;">
-  <form method="POST">
+  {% set errs = errors if errors is defined and errors else {} %}
+  {% set fd = form_data if form_data is defined and form_data else {} %}
+  <form method="POST" id="supplierForm" novalidate>
     <div class="form-grid">
       <div class="full">
-        <label>Supplier Name *</label>
-        <input type="text" name="name" value="{{ supplier.name if supplier else '' }}" placeholder="e.g., Metro Distributors" required />
+        <label for="supplierName">Supplier Name *</label>
+        <input
+          type="text"
+          id="supplierName"
+          name="name"
+          value="{{ fd.name if fd.get('name') is not none else (supplier.name if supplier else '') }}"
+          placeholder="e.g., Metro Distributors"
+          pattern="[A-Za-z][A-Za-z\s\-&]*"
+          required
+        />
+        <small class="field-error" id="err-name" style="color:#dc2626; display:{{ 'block' if errs.get('name') else 'none' }}; margin-top:4px;">{{ errs.get('name', '') }}</small>
       </div>
       <div>
-        <label>Contact Person</label>
-        <input type="text" name="contact_person" value="{{ supplier.contact_person if supplier and supplier.contact_person else '' }}" placeholder="Full name" />
+        <label for="contactPerson">Contact Person *</label>
+        <input
+          type="text"
+          id="contactPerson"
+          name="contact_person"
+          value="{{ fd.contact_person if fd.get('contact_person') is not none else (supplier.contact_person if supplier and supplier.contact_person else '') }}"
+          placeholder="Full name"
+          pattern="[A-Za-z][A-Za-z\s\-']*"
+          required
+        />
+        <small class="field-error" id="err-contact_person" style="color:#dc2626; display:{{ 'block' if errs.get('contact_person') else 'none' }}; margin-top:4px;">{{ errs.get('contact_person', '') }}</small>
       </div>
       <div>
-        <label>Phone</label>
-        <input type="text" name="phone" value="{{ supplier.phone if supplier and supplier.phone else '' }}" placeholder="+91 98765 43210" />
+        <label for="supplierPhone">Phone *</label>
+        <input
+          type="tel"
+          id="supplierPhone"
+          name="phone"
+          value="{{ fd.phone if fd.get('phone') is not none else (supplier.phone if supplier and supplier.phone else '') }}"
+          placeholder="9876543210"
+          inputmode="numeric"
+          maxlength="10"
+          pattern="\d{10}"
+          required
+        />
+        <small class="field-error" id="err-phone" style="color:#dc2626; display:{{ 'block' if errs.get('phone') else 'none' }}; margin-top:4px;">{{ errs.get('phone', '') }}</small>
       </div>
       <div class="full">
-        <label>Email</label>
-        <input type="email" name="email" value="{{ supplier.email if supplier and supplier.email else '' }}" placeholder="vendor@example.com" />
+        <label for="supplierEmail">Email *</label>
+        <input
+          type="email"
+          id="supplierEmail"
+          name="email"
+          value="{{ fd.email if fd.get('email') is not none else (supplier.email if supplier and supplier.email else '') }}"
+          placeholder="vendor@example.com"
+          required
+        />
+        <small class="field-error" id="err-email" style="color:#dc2626; display:{{ 'block' if errs.get('email') else 'none' }}; margin-top:4px;">{{ errs.get('email', '') }}</small>
       </div>
       <div class="full">
-        <label>Address</label>
-        <textarea name="address" rows="2" placeholder="Street, City, State">{{ supplier.address if supplier and supplier.address else '' }}</textarea>
+        <label for="supplierAddress">Address</label>
+        <textarea id="supplierAddress" name="address" rows="2" placeholder="Street, City, State">{{ fd.address if fd.get('address') is not none else (supplier.address if supplier and supplier.address else '') }}</textarea>
       </div>
       <div class="full">
-        <label>Notes</label>
-        <textarea name="notes" rows="2" placeholder="Payment terms, delivery days, etc.">{{ supplier.notes if supplier and supplier.notes else '' }}</textarea>
+        <label for="supplierNotes">Notes</label>
+        <textarea id="supplierNotes" name="notes" rows="2" placeholder="Payment terms, delivery days, etc.">{{ fd.notes if fd.get('notes') is not none else (supplier.notes if supplier and supplier.notes else '') }}</textarea>
       </div>
     </div>
     <div class="form-actions">
@@ -43,4 +82,107 @@
     </div>
   </form>
 </div>
+
+<script>
+(function () {
+  const form = document.getElementById("supplierForm");
+  if (!form) return;
+
+  const nameEl = document.getElementById("supplierName");
+  const contactEl = document.getElementById("contactPerson");
+  const phoneEl = document.getElementById("supplierPhone");
+  const emailEl = document.getElementById("supplierEmail");
+
+  const nameRe = /^[A-Za-z][A-Za-z\s\-&]*$/;
+  const contactRe = /^[A-Za-z][A-Za-z\s\-']*$/;
+  const phoneRe = /^\d{10}$/;
+  const emailRe = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/;
+
+  function setError(fieldKey, msg) {
+    const el = document.getElementById("err-" + fieldKey);
+    if (!el) return;
+    el.textContent = msg || "";
+    el.style.display = msg ? "block" : "none";
+  }
+
+  // Prevent invalid characters from being entered or pasted into phone field
+  phoneEl.addEventListener("input", function () {
+    const cleaned = this.value.replace(/\D/g, "").slice(0, 10);
+    if (this.value !== cleaned) {
+      this.value = cleaned;
+    }
+    if (cleaned.length === 10) setError("phone", "");
+  });
+
+  // Strip disallowed characters on input/paste in name fields
+  nameEl.addEventListener("input", function () {
+    const cleaned = this.value.replace(/[^A-Za-z\s\-&]/g, "");
+    if (this.value !== cleaned) this.value = cleaned;
+    if (nameRe.test(cleaned.trim())) setError("name", "");
+  });
+
+  contactEl.addEventListener("input", function () {
+    const cleaned = this.value.replace(/[^A-Za-z\s\-']/g, "");
+    if (this.value !== cleaned) this.value = cleaned;
+    if (contactRe.test(cleaned.trim())) setError("contact_person", "");
+  });
+
+  emailEl.addEventListener("blur", function () {
+    this.value = this.value.trim();
+    if (emailRe.test(this.value)) setError("email", "");
+  });
+
+  form.addEventListener("submit", function (e) {
+    const nameVal = nameEl.value.trim();
+    const contactVal = contactEl.value.trim();
+    const phoneVal = phoneEl.value.trim();
+    const emailVal = emailEl.value.trim();
+
+    nameEl.value = nameVal;
+    contactEl.value = contactVal;
+    phoneEl.value = phoneVal;
+    emailEl.value = emailVal;
+
+    let valid = true;
+
+    if (!nameVal) {
+      setError("name", "Supplier name is required.");
+      valid = false;
+    } else if (!nameRe.test(nameVal)) {
+      setError("name", "Please enter a valid supplier name (letters, spaces, hyphens, and & only).");
+      valid = false;
+    } else {
+      setError("name", "");
+    }
+
+    if (!contactVal) {
+      setError("contact_person", "Contact person name is required.");
+      valid = false;
+    } else if (!contactRe.test(contactVal)) {
+      setError("contact_person", "Please enter a valid contact person name (letters, spaces, hyphens, and apostrophes only).");
+      valid = false;
+    } else {
+      setError("contact_person", "");
+    }
+
+    if (!phoneRe.test(phoneVal)) {
+      setError("phone", "Please enter a valid 10-digit phone number.");
+      valid = false;
+    } else {
+      setError("phone", "");
+    }
+
+    if (!emailRe.test(emailVal)) {
+      setError("email", "Please enter a valid email address.");
+      valid = false;
+    } else {
+      setError("email", "");
+    }
+
+    if (!valid) {
+      e.preventDefault();
+    }
+  });
+})();
+</script>
 {% endblock %}

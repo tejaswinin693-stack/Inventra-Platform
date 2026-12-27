@@ -1,3 +1,5 @@
+import re
+
 from flask import (
     Blueprint,
     flash,
@@ -12,6 +14,49 @@ from blueprints.auth import login_required
 from database import get_db
 
 suppliers_bp = Blueprint("suppliers", __name__)
+
+SUPPLIER_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z\s\-&]*$")
+CONTACT_PERSON_RE = re.compile(r"^[A-Za-z][A-Za-z\s\-']*$")
+PHONE_RE = re.compile(r"^\d{10}$")
+EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
+
+
+def _validate_supplier_form(form):
+    """Validate supplier form fields and return (cleaned_data, field_errors)."""
+    name = form.get("name", "").strip()
+    contact_person = form.get("contact_person", "").strip()
+    phone = form.get("phone", "").strip()
+    email = form.get("email", "").strip()
+    address = form.get("address", "").strip() or None
+    notes = form.get("notes", "").strip() or None
+
+    errors = {}
+
+    if not name:
+        errors["name"] = "Supplier name is required."
+    elif not SUPPLIER_NAME_RE.match(name):
+        errors["name"] = "Please enter a valid supplier name (letters, spaces, hyphens, and & only)."
+
+    if not contact_person:
+        errors["contact_person"] = "Contact person name is required."
+    elif not CONTACT_PERSON_RE.match(contact_person):
+        errors["contact_person"] = "Please enter a valid contact person name (letters, spaces, hyphens, and apostrophes only)."
+
+    if not phone or not PHONE_RE.match(phone):
+        errors["phone"] = "Please enter a valid 10-digit phone number."
+
+    if not email or not EMAIL_RE.match(email):
+        errors["email"] = "Please enter a valid email address."
+
+    cleaned = {
+        "name": name,
+        "contact_person": contact_person,
+        "phone": phone,
+        "email": email,
+        "address": address,
+        "notes": notes,
+    }
+    return cleaned, errors
 
 
 @suppliers_bp.route("/suppliers")
@@ -47,16 +92,16 @@ def list_suppliers():
 def add_supplier():
     shop_id = session["shop_id"]
     if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        contact_person = request.form.get("contact_person", "").strip() or None
-        phone = request.form.get("phone", "").strip() or None
-        email = request.form.get("email", "").strip() or None
-        address = request.form.get("address", "").strip() or None
-        notes = request.form.get("notes", "").strip() or None
-
-        if not name:
-            flash("Supplier name is required.", "danger")
-            return render_template("supplier_form.html", supplier=None)
+        data, errors = _validate_supplier_form(request.form)
+        if errors:
+            for msg in errors.values():
+                flash(msg, "danger")
+            return render_template(
+                "supplier_form.html",
+                supplier=None,
+                errors=errors,
+                form_data=data,
+            ), 400
 
         db = get_db()
         try:
@@ -65,10 +110,18 @@ def add_supplier():
                 INSERT INTO suppliers (shop_id, name, contact_person, phone, email, address, notes)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (shop_id, name, contact_person, phone, email, address, notes),
+                (
+                    shop_id,
+                    data["name"],
+                    data["contact_person"],
+                    data["phone"],
+                    data["email"],
+                    data["address"],
+                    data["notes"],
+                ),
             )
             db.commit()
-            flash(f"Supplier '{name}' added.", "success")
+            flash(f"Supplier '{data['name']}' added.", "success")
             return redirect(url_for("suppliers.list_suppliers"))
         except Exception as exc:
             db.rollback()
@@ -76,7 +129,7 @@ def add_supplier():
         finally:
             db.close()
 
-    return render_template("supplier_form.html", supplier=None)
+    return render_template("supplier_form.html", supplier=None, errors={}, form_data={})
 
 
 @suppliers_bp.route("/suppliers/<int:supplier_id>")
@@ -117,16 +170,16 @@ def edit_supplier(supplier_id):
             return redirect(url_for("suppliers.list_suppliers"))
 
         if request.method == "POST":
-            name = request.form.get("name", "").strip()
-            contact_person = request.form.get("contact_person", "").strip() or None
-            phone = request.form.get("phone", "").strip() or None
-            email = request.form.get("email", "").strip() or None
-            address = request.form.get("address", "").strip() or None
-            notes = request.form.get("notes", "").strip() or None
-
-            if not name:
-                flash("Supplier name is required.", "danger")
-                return render_template("supplier_form.html", supplier=supplier)
+            data, errors = _validate_supplier_form(request.form)
+            if errors:
+                for msg in errors.values():
+                    flash(msg, "danger")
+                return render_template(
+                    "supplier_form.html",
+                    supplier=supplier,
+                    errors=errors,
+                    form_data=data,
+                ), 400
 
             db.execute(
                 """
@@ -134,15 +187,24 @@ def edit_supplier(supplier_id):
                 SET name = ?, contact_person = ?, phone = ?, email = ?, address = ?, notes = ?
                 WHERE id = ? AND shop_id = ?
                 """,
-                (name, contact_person, phone, email, address, notes, supplier_id, shop_id),
+                (
+                    data["name"],
+                    data["contact_person"],
+                    data["phone"],
+                    data["email"],
+                    data["address"],
+                    data["notes"],
+                    supplier_id,
+                    shop_id,
+                ),
             )
             db.commit()
-            flash(f"Supplier '{name}' updated.", "success")
+            flash(f"Supplier '{data['name']}' updated.", "success")
             return redirect(url_for("suppliers.supplier_detail", supplier_id=supplier_id))
     finally:
         db.close()
 
-    return render_template("supplier_form.html", supplier=supplier)
+    return render_template("supplier_form.html", supplier=supplier, errors={}, form_data={})
 
 
 @suppliers_bp.route("/suppliers/<int:supplier_id>/delete", methods=["POST"])
