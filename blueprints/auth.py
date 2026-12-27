@@ -19,7 +19,25 @@ auth_bp = Blueprint("auth", __name__)
 SHOP_NAME_RE = re.compile(r"^[A-Za-z0-9\s\-&'.]+$")
 OWNER_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z\s\-']*$")
 PHONE_10_RE = re.compile(r"^\d{10}$")
-EMAIL_SYNTAX_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
+GMAIL_USER_CHARS_RE = re.compile(r"^[a-z0-9.]+$")
+
+
+def _validate_gmail(email: str) -> str | None:
+    """Validate that email is a valid @gmail.com address. Returns error message or None."""
+    if not email:
+        return "Enter a valid Gmail address."
+    if " " in email or email.count("@") != 1:
+        return "Enter a valid Gmail address."
+    local, domain = email.split("@", 1)
+    if domain != "gmail.com":
+        return "Only Gmail addresses (@gmail.com) are accepted."
+    if not (6 <= len(local) <= 30):
+        return "Gmail username must contain 6–30 characters."
+    if ".." in local:
+        return "Gmail username cannot contain consecutive periods."
+    if local.startswith(".") or local.endswith(".") or not GMAIL_USER_CHARS_RE.match(local):
+        return "Enter a valid Gmail address."
+    return None
 
 
 def login_required(view_func):
@@ -97,8 +115,9 @@ def register():
         elif not OWNER_NAME_RE.match(owner_name):
             errors["owner_name"] = "Please enter a valid owner name (letters, spaces, hyphens, and apostrophes only)."
 
-        if not email or not EMAIL_SYNTAX_RE.match(email):
-            errors["email"] = "Please enter a valid email address."
+        gmail_err = _validate_gmail(email)
+        if gmail_err:
+            errors["email"] = gmail_err
 
         if not phone or not PHONE_10_RE.match(phone):
             errors["phone"] = "Please enter a valid 10-digit phone number."

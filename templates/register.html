@@ -41,7 +41,7 @@
         </div>
         <div>
           <label for="r_email">Email *</label>
-          <input type="email" id="r_email" name="email" value="{{ fd.get('email', '') }}" placeholder="owner@shop.com" required />
+          <input type="email" id="r_email" name="email" value="{{ fd.get('email', '') }}" placeholder="yourname@gmail.com" required />
           <small class="field-error" id="r-err-email" style="color:#dc2626; display:{{ 'block' if errs.get('email') else 'none' }}; margin-top:4px;">{{ errs.get('email', '') }}</small>
         </div>
         <div>
@@ -112,9 +112,30 @@
     setErr("owner_name", ""); return true;
   }
   function vEmail() {
-    const v = emailEl.value.trim();
-    if (!v || !emailRe.test(v)) { setErr("email", "Please enter a valid email address."); return false; }
-    setErr("email", ""); return true;
+    const v = emailEl.value.trim().toLowerCase();
+    if (!v || v.includes(" ") || (v.match(/@/g) || []).length !== 1) {
+      setErr("email", "Enter a valid Gmail address.");
+      return false;
+    }
+    const [local, domain] = v.split("@");
+    if (domain !== "gmail.com") {
+      setErr("email", "Only Gmail addresses (@gmail.com) are accepted.");
+      return false;
+    }
+    if (local.length < 6 || local.length > 30) {
+      setErr("email", "Gmail username must contain 6–30 characters.");
+      return false;
+    }
+    if (local.includes("..")) {
+      setErr("email", "Gmail username cannot contain consecutive periods.");
+      return false;
+    }
+    if (local.startsWith(".") || local.endsWith(".") || !/^[a-z0-9.]+$/.test(local)) {
+      setErr("email", "Enter a valid Gmail address.");
+      return false;
+    }
+    setErr("email", "");
+    return true;
   }
   function vPhone() {
     const v = phoneEl.value.trim();
